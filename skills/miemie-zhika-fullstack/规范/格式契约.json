@@ -1,0 +1,37 @@
+{
+  "contract_version": "2.0.0",
+  "source_app": {"name": "咩咩制卡台", "version": "2.2.0", "html_lines": "2263-2762,4226-4535,4803-5064,5145-5247"},
+  "role_template": "charV2",
+  "default_layout": "skill-fixed",
+  "network_policy": "search-and-open-before-each-generation-or-revision",
+  "payload_policy": "pure-payload-with-separate-metadata",
+  "character_fields": ["名字", "性别", "印象", "发色", "发型", "瞳色", "身材", "胸部", "上衣", "下装", "配饰", "鞋子", "性格特征", "行为与表达特征", "心理模型", "对话范例"],
+  "psychology_slots": ["Trauma", "Defense", "Trigger", "Need"],
+  "combat_stages": ["Init", "Power_Check", "Analysis", "Calculation", "Utility", "Result"],
+  "worldrule_variants": ["combined", "filter", "era", "narrative", "money"],
+  "templates": {
+    "charV2": {"path": "templates/chara-v2.md", "kind": "character", "wave": 1, "source": "charV2", "aliases": ["角色卡", "角色", "chara", "v2"]},
+    "tlTV": {"path": "templates/timeline-tv.md", "kind": "timeline", "wave": 2, "source": "tlTV", "aliases": ["时间线TV"]},
+    "tlTVD": {"path": "templates/timeline-tv-byday.md", "kind": "timeline", "wave": 2, "source": "tlTVD", "aliases": ["时间线", "timeline", "时间线按天"]},
+    "tlArc": {"path": "templates/timeline-arc-byday.md", "kind": "timeline", "wave": 2, "source": "tlArc", "aliases": ["时间线篇章"]},
+    "tlNovel": {"path": "templates/timeline-novel.md", "kind": "timeline", "wave": 2, "source": "tlNovel", "aliases": ["时间线小说"]},
+    "setting": {"path": "templates/lore-setting.md", "kind": "setting", "wave": 1, "source": "setting", "aliases": ["设定"]},
+    "place": {"path": "templates/lore-place.md", "kind": "place", "wave": 1, "source": "place", "aliases": ["地点"]},
+    "opening": {"path": "templates/opening.md", "kind": "opening", "wave": 3, "source": "opening", "aliases": ["开场白"]},
+    "status": {"path": "templates/status-bar.md", "kind": "status", "wave": 2, "source": "status", "aliases": ["状态栏"]},
+    "worldrule": {"path": "templates/worldcheck.md", "kind": "worldrule", "wave": 1, "source": "worldrule", "aliases": ["世界规则"]},
+    "topics": {"path": "templates/easter-egg.md", "kind": "topics", "wave": 3, "source": "topics", "aliases": ["开放性话题", "话题池"]},
+    "combat": {"path": "templates/combat-cot.md", "kind": "combat", "wave": 2, "source": null, "aliases": ["战斗裁定", "思维链"]}
+  },
+  "module_boundaries": {"psychology": "T/D/T/N bridge only; analysis and prototypes stay outside card", "mvu": "nine-piece schema and AI-message panel; no forced status_format wrapper", "frontend": "design-first; UI outside prompt payload", "database": "plugin-specific table formats; not worldrule text"},
+  "deviations": [
+    "Only charV2 generates character text; no other character generation templates.",
+    "Mandatory actual search and source opening overrides the app optional web flag.",
+    "Retain unknown facts as pending; do not invent dates, numbers, quotes or trauma for format completeness.",
+    "Default skill-fixed layout preserves primary/other sections and fixed order; no gender guessing or compact renumbering.",
+    "World rules share the app core-rule shell, with subtype-specific content/QC instead of requiring a word table for money/era rules.",
+    "Status labels use fullwidth colons as the app instruction requires; the app example ASCII colons are corrected.",
+    "Counts and content density follow the scoped plan; they are not global minimums for small works.",
+    "Continuation merge is an explicit revision, never silent assembly rewriting."
+  ]
+}

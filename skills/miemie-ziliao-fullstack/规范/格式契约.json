@@ -1,0 +1,109 @@
+{
+  "contract_version": "1.0.0",
+  "skill": "miemie-ziliao-fullstack",
+  "prototype": {
+    "skill": {"name": "miemie-zhika-fullstack", "version": "2.0.0"},
+    "app": {"name": "咩咩制卡台", "version": "2.2.0"}
+  },
+  "network_policy": "search-and-open-before-each-piece",
+  "payload_policy": "material-with-eid-marks-and-separate-ledger",
+  "output_root": "资料输出",
+  "folders": {
+    "role": "资料输出/角色",
+    "plot": "资料输出/剧情",
+    "setting": "资料输出/世界",
+    "place": "资料输出/世界",
+    "worldrule": "资料输出/世界",
+    "psyfill": "资料输出/角色",
+    "ledger": "资料输出/台账"
+  },
+  "evidence_types": ["direct", "inference", "author"],
+  "source_types": ["primary", "official", "secondary", "aggregator", "video", "user"],
+  "source_rank": {"primary": 1, "official": 2, "video": 3, "secondary": 4, "aggregator": 5, "user": 6},
+  "coverage_status": ["fully_read", "partial", "not_read", "read_excluded"],
+  "coverage_counts_as_done": ["fully_read", "read_excluded"],
+  "evidence_status": ["supported", "pending", "conflict"],
+  "piece_status": ["planned", "researching", "candidate", "format_checked", "accepted", "pending_source", "qc_failed", "stale"],
+  "forbidden_facts": ["【待补】", "【未载】", "【待核】"],
+  "pieces": {
+    "role": {
+      "id": "rolePack",
+      "path": "templates/role-pack.md",
+      "wave": 1,
+      "kind": "role",
+      "outer_tag": "<角色资料:名称>",
+      "sections": ["基本身份", "外观与穿着", "性格特征", "行为与表达", "心理四槽素材", "原典引语", "待补与冲突"],
+      "menu": ["版本与阶段", "范围单位", "稳定标签数量", "引语句数与是否逐字", "侧重", "原著与原创边界", "保存", "按默认"],
+      "coverage_unit_type": "stage_or_arc",
+      "aliases": ["角色资料", "角色", "人物", "考据"]
+    },
+    "plot": {
+      "id": "plotPack",
+      "path": "templates/plot-pack.md",
+      "wave": 2,
+      "kind": "plot",
+      "outer_tag": "<剧情资料:名称>",
+      "sections": ["覆盖表", "事件流", "日期与因果", "待补与冲突"],
+      "variants": ["TV", "TV按天", "篇章", "小说"],
+      "menu": ["切分", "覆盖范围", "事件密度", "日期处理", "同时序与闪回", "交付", "初始日期", "按默认"],
+      "coverage_unit_type": "episode_or_chapter",
+      "aliases": ["剧情资料", "时间线", "剧情", "事件流"]
+    },
+    "setting": {
+      "id": "settingPack",
+      "path": "templates/setting-pack.md",
+      "wave": 1,
+      "kind": "setting",
+      "outer_tag": "<设定资料:名称>",
+      "sections": ["定义与来源", "机制", "限制与代价", "相关人物与组织", "待补与冲突"],
+      "menu": ["拆分", "类别", "深度", "原著与原创边界", "保存", "按默认"],
+      "coverage_unit_type": "entity",
+      "aliases": ["设定资料", "设定", "体系", "机制"]
+    },
+    "place": {
+      "id": "placePack",
+      "path": "templates/place-pack.md",
+      "wave": 1,
+      "kind": "place",
+      "outer_tag": "<地点资料:名称>",
+      "sections": ["位置与进入", "空间结构", "材质与陈设", "光照与时段", "气味与声音", "剥离与边界", "待补与冲突"],
+      "menu": ["空间顺序", "时段光照", "密度", "范围", "时代", "保存", "按默认"],
+      "coverage_unit_type": "location",
+      "aliases": ["地点资料", "地点", "场景"]
+    },
+    "worldrule": {
+      "id": "worldrulePack",
+      "path": "templates/worldrule-pack.md",
+      "wave": 1,
+      "kind": "worldrule",
+      "outer_tag": "<世界规则资料:名称>",
+      "sections": ["年代锚定", "称谓与称呼", "体系隔离", "物价与生活锚点", "叙述基调", "待补与冲突"],
+      "variants": ["combined", "era", "narrative", "money"],
+      "menu": ["子型", "覆盖面", "物价地区与年代", "称谓密度", "原著与原创边界", "保存", "按默认"],
+      "coverage_unit_type": "rule_topic",
+      "aliases": ["世界规则资料", "世界规则", "时代", "称谓", "物价"]
+    },
+    "psyfill": {
+      "id": "psyfillPack",
+      "path": "templates/psyfill-pack.md",
+      "wave": 3,
+      "kind": "psyfill",
+      "outer_tag": "<自填资料:名称>",
+      "sections": ["心结素材", "应对素材", "触发素材", "需求素材", "原型对照", "出处清单"],
+      "menu": ["角色与阶段", "素材条数与侧重", "原型对照", "引语是否逐字", "缺口处理", "保存", "按默认"],
+      "coverage_unit_type": "scene",
+      "aliases": ["自填", "自填资料", "四槽", "心理素材"]
+    }
+  },
+  "waves": {
+    "1": ["role", "setting", "place", "worldrule"],
+    "2": ["plot"],
+    "3": ["psyfill"]
+  },
+  "deviations": [
+    "资料台的「正文」是带 [E###] 标记的素材，不是卡内 payload；壳标签只用简体冒号写成 <类型资料:名称>。",
+    "禁止把 acg 原型属性识别链、AI 分析结论或检索过程写进素材正文；结论留给制卡端或用户。",
+    "未载的数字、日期、原话一律写实【待补】/【未载】/【待核】，工具会把这三类标记与残留方括号占位一起报出。",
+    "覆盖状态与证据类型必须由台账给出，工具只校验结构与一致性，不判断来源真假。"
+  ]
+}

@@ -1,0 +1,25 @@
+---
+变量输出格式:
+  rule:
+    - 每条回复的末尾只输出一个 <UpdateVariable>，里面先写 <Analysis>，再写 <JSONPatch>
+    - <JSONPatch> 里是合法的 JSON 数组，一个元素是一条操作
+    - 路径用 / 分隔，不带 stat_data 前缀
+    - 只用四种操作：add 新增键或项，replace 改已有路径的值，remove 删除，move 移动或改名
+    - 下划线开头的字段只读，不出现在更新里
+    - 只更新本轮真正变了的内容；数值在原值上加减，不凭空重置
+  format: |-
+    <UpdateVariable>
+    <Analysis>用英文写，不超过 80 词：
+    - 本轮过了多久
+    - 是否允许大幅更新：yes/no
+    - 按各变量的 check 逐项给出结论
+    </Analysis>
+    <JSONPatch>
+    [
+      { "op": "replace", "path": "/好感度", "value": 55 },
+      { "op": "add", "path": "/物品栏/发夹", "value": { "描述": "蓝色发夹", "数量": 1 } },
+      { "op": "remove", "path": "/物品栏/发夹" },
+      { "op": "move", "from": "/物品栏/旧名", "to": "/物品栏/新名" }
+    ]
+    </JSONPatch>
+    </UpdateVariable>

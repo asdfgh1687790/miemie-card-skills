@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 设计书模板（咩咩制卡·全栈 · 前端第 2 步）。复制到 制卡输出/前端/<界面名>/设计书.html 再填。
+     填法：把带「替换」字样的地方换成这一版的真实内容；画面框里的示例界面整块换成这一版的画面。
+     每版一条完整的路：一句话思路 → 怎么走 → 聊天栏宽画面 + 手机宽画面 → 这一版的账。最后是总览和推荐。 -->
+<title>状态栏设计书</title>
+<style>
+  :root {
+    --bg: #f5f3ef; --paper: #ffffff; --fg: #24211d; --muted: #7a746c; --line: #e0dbd2;
+    --accent: #c0567a; --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--paper));
+    --chat: #2a2723; --chat-fg: #e9e4dc; --chat-muted: #a39c92;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #181715; --paper: #22201d; --fg: #ece7df; --muted: #a39c92; --line: #38342f;
+      --accent: #e07fa0; --chat: #121110; --chat-fg: #e9e4dc; --chat-muted: #8f897f; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.65 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 28px; }
+  header h1 { font-size: 22px; margin: 0 0 6px; text-wrap: balance; }
+  header p { margin: 0; color: var(--muted); max-width: 68ch; }
+  .tag { display: inline-block; font-size: 12px; letter-spacing: .04em; color: var(--accent); border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; margin-right: 6px; }
+  section.ver { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
+  section.ver h2 { margin: 0; font-size: 18px; }
+  section.ver h2 small { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .idea { margin: 0; font-size: 15px; }
+  ol.path { margin: 0; padding-left: 20px; color: var(--muted); }
+  .shots { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .shots { grid-template-columns: minmax(0, 1fr); } }
+  figure { margin: 0; min-width: 0; }
+  figcaption { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .frame { background: var(--chat); color: var(--chat-fg); border-radius: 12px; padding: 12px; overflow: hidden; }
+  .frame.desk { max-width: 690px; }
+  .frame.phone { width: 278px; max-width: 100%; }
+  .mes { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; }
+  .mes .av { width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 45%, #444); }
+  .mes .who { font-size: 12px; color: var(--chat-muted); }
+  .mes p { margin: 2px 0 8px; }
+  .acct { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 560px) { .acct { grid-template-columns: minmax(0, 1fr); } }
+  .acct div { border-top: 2px solid var(--line); padding-top: 6px; }
+  .acct h3 { margin: 0 0 4px; font-size: 13px; }
+  .acct ul { margin: 0; padding-left: 18px; }
+  .overview { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
+  .overview h2 { margin: 0; font-size: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+  .chip i { width: 56px; height: 32px; border-radius: 8px; border: 1px solid var(--line); }
+  .tbl { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .rec { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; }
+
+  /* ── 示例界面（三版各一种排法）：填的时候整块换掉 ── */
+  .demo { font-size: 13px; }
+  .demo b { font-variant-numeric: tabular-nums; }
+  .demo-a { display: flex; flex-wrap: wrap; gap: 6px 14px; border-top: 1px solid #ffffff22; padding-top: 6px; color: var(--chat-muted); }
+  .demo-a b { color: var(--chat-fg); }
+  .demo-b { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+  .demo-b div { background: #ffffff10; border-radius: 8px; padding: 6px 8px; display: grid; }
+  .demo-b span { font-size: 11px; color: var(--chat-muted); }
+  .demo-c { border: 1px solid #ffffff22; border-radius: 10px; }
+  .demo-c summary { padding: 6px 10px; cursor: pointer; color: var(--chat-muted); }
+  .demo-c summary b { color: var(--chat-fg); }
+  .demo-c ul { margin: 0; padding: 0 10px 8px 26px; }
+  .bar { height: 4px; border-radius: 4px; background: #ffffff1f; margin-top: 4px; }
+  .bar i { display: block; height: 100%; width: 55%; border-radius: 4px; background: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p><span class="tag">设计书</span><span class="tag">待选</span></p>
+    <h1>状态栏设计书（替换成界面名）</h1>
+    <p>替换：这份设计书要解决什么、界面放在哪（比如每条 AI 回复的正文底部）、显示哪几项。每版是一条完整的路，可以混搭，选定后写 DESIGN。</p>
+  </header>
+
+  <!-- ── 版一 ── -->
+  <section class="ver">
+    <h2>版一 · 一行（替换成这一版的名字）<small>替换：适合谁</small></h2>
+    <p class="idea">替换：一句话思路。例：数值排成一行贴在正文下面，不打断阅读。</p>
+    <ol class="path"><li>替换：玩家看到什么</li><li>替换：点哪里展开、怎么收起</li></ol>
+    <div class="shots">
+      <figure><figcaption>聊天栏宽 690px</figcaption>
+        <div class="frame desk"><div class="mes"><i class="av"></i><div>
+          <div class="who">AI 回复</div><p>她把吉他靠在墙边，从口袋里摸出一枚蓝色的发夹。</p>
+          <div class="demo demo-a"><span>好感度 <b>55</b></span><span>心情 <b>开心</b></span><span>所持金 <b>待确定</b></span><span>物品 <b>发夹 ×1、备用钥匙 ×1</b></span></div>
+        </div></div></div>
+      </figure>
+      <figure><figcaption>手机宽 278px</figcaption>
+        <div class="frame phone"><div class="mes"><i class="av"></i><div>
+          <div class="who">AI 回复</div><p>她把吉他靠在墙边。</p>
+          <div class="demo demo-a"><span>好感度 <b>55</b></span><span>心情 <b>开心</b></span><span>所持金 <b>待确定</b></span></div>
+        </div></div></div>
+      </figure>
+    </div>
+    <div class="acct"><div><h3>好处</h3><ul><li>替换</li></ul></div><div><h3>代价</h3><ul><li>替换</li></ul></div></div>
+  </section>
+
+  <!-- ── 版二 ── -->
+  <section class="ver">
+    <h2>版二 · 卡片（替换）<small>替换：适合谁</small></h2>
+    <p class="idea">替换：一句话思路。例：每项一张小卡片，数值带进度条，一眼看到高低。</p>
+    <ol class="path"><li>替换</li><li>替换</li></ol>
+    <div class="shots">
+      <figure><figcaption>聊天栏宽 690px</figcaption>
+        <div class="frame desk"><div class="mes"><i class="av"></i><div>
+          <div class="who">AI 回复</div><p>她把吉他靠在墙边，从口袋里摸出一枚蓝色的发夹。</p>
+          <div class="demo demo-b"><div><span>好感度</span><b>55</b><div class="bar"><i></i></div></div><div><span>心情</span><b>开心</b></div><div><span>所持金</span><b>待确定</b></div><div><span>物品</span><b>2 样</b></div></div>
+        </div></div></div>
+      </figure>
+      <figure><figcaption>手机宽 278px</figcaption>
+        <div class="frame phone"><div class="mes"><i class="av"></i><div>
+          <div class="who">AI 回复</div><p>她把吉他靠在墙边。</p>
+          <div class="demo demo-b"><div><span>好感度</span><b>55</b><div class="bar"><i></i></div></div><div><span>心情</span><b>开心</b></div></div>
+        </div></div></div>
+      </figure>
+    </div>
+    <div class="acct"><div><h3>好处</h3><ul><li>替换</li></ul></div><div><h3>代价</h3><ul><li>替换</li></ul></div></div>
+  </section>
+
+  <!-- ── 版三 ── -->
+  <section class="ver">
+    <h2>版三 · 折叠（替换）<small>替换：适合谁</small></h2>
+    <p class="idea">替换：一句话思路。例：平时只露一行摘要，点开看全部。</p>
+    <ol class="path"><li>替换</li><li>替换</li></ol>
+    <div class="shots">
+      <figure><figcaption>聊天栏宽 690px</figcaption>
+        <div class="frame desk"><div class="mes"><i class="av"></i><div>
+          <div class="who">AI 回复</div><p>她把吉他靠在墙边，从口袋里摸出一枚蓝色的发夹。</p>
+          <details class="demo demo-c" open><summary>好感度 <b>55</b> · 心情 <b>开心</b></summary><ul><li>所持金：待确定</li><li>发夹 ×1</li><li>备用钥匙 ×1</li></ul></details>
+        </div></div></div>
+      </figure>
+      <figure><figcaption>手机宽 278px</figcaption>
+        <div class="frame phone"><div class="mes"><i class="av"></i><div>
+          <div class="who">AI 回复</div><p>她把吉他靠在墙边。</p>
+          <details class="demo demo-c"><summary>好感度 <b>55</b> · 心情 <b>开心</b></summary><ul><li>所持金：待确定</li></ul></details>
+        </div></div></div>
+      </figure>
+    </div>
+    <div class="acct"><div><h3>好处</h3><ul><li>替换</li></ul></div><div><h3>代价</h3><ul><li>替换</li></ul></div></div>
+  </section>
+
+  <!-- ── 总览 ── -->
+  <section class="overview">
+    <h2>总览</h2>
+    <div>
+      <h3 style="margin:0 0 6px;font-size:14px">共用的底子</h3>
+      <div class="chips">
+        <span class="chip"><i style="background:var(--chat)"></i>底色</span>
+        <span class="chip"><i style="background:var(--chat-fg)"></i>正文</span>
+        <span class="chip"><i style="background:var(--chat-muted)"></i>次要字</span>
+        <span class="chip"><i style="background:var(--accent)"></i>强调色</span>
+      </div>
+      <p style="margin:8px 0 0;color:var(--muted)">替换：三版共用的颜色、字号、圆角、界面文字叫法。</p>
+    </div>
+    <div class="tbl"><table>
+      <thead><tr><th></th><th>版一</th><th>版二</th><th>版三</th></tr></thead>
+      <tbody>
+        <tr><th>占地</th><td>替换</td><td>替换</td><td>替换</td></tr>
+        <tr><th>一眼看到</th><td>替换</td><td>替换</td><td>替换</td></tr>
+        <tr><th>手机上</th><td>替换</td><td>替换</td><td>替换</td></tr>
+        <tr><th>做起来</th><td>替换</td><td>替换</td><td>替换</td></tr>
+      </tbody>
+    </table></div>
+    <p class="rec"><b>推荐：替换。</b>替换：理由两三句。</p>
+  </section>
+</main>
+</body>
+</html>

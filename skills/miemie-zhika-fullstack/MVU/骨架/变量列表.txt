@@ -1,0 +1,6 @@
+---
+<status_current_variable>
+{{format_message_variable::stat_data}}
+</status_current_variable>
+
+- 不在正文里输出 <status_current_variable>，它只用来读当前变量。

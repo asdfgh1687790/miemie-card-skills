@@ -1,0 +1,3 @@
+interface:
+  display_name: "咩咩制卡·全栈"
+  short_description: "给酒馆做卡的一整套：制卡、MVU 变量与状态栏、前端设计书、数据库适配"

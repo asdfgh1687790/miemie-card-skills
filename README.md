@@ -7,7 +7,11 @@
 - **`skills/miemie-ziliao-fullstack/`**（**咩咩资料台** 1.2.1，可选）+ **`commands/ziliao.md`**（`/ziliao`）
   - 同样是 **Agent Skill（不是桌面软件）**。面向超大型或冷门作品，按 14 维度深度联网查资并生成带 `S`/`E` 证据台账的六类资料包。
 - **`memory-pack/AI制卡经验包.md`**（**AI 实战经验包**）
-  - 沉淀数十张大世界卡实战排雷经验：酒馆世界书工程防错 16 条铁律、反大模型幻觉考据 6 条铁律、角色去原作主角中心化、双门禁格式规范、外置文风、纯净 DLC 与「总控台发单 + 子对话执行 + 独立验收」协作规范。
+  - 沉淀数十张大世界卡实战排雷经验：酒馆世界书工程防错 16 条铁律、反大模型幻觉考据 7 条铁律（含反脚本批量套壳假人）、角色去原作主角中心化、双门禁格式规范、纯净 `<world_timeline>` 零杂项头、外置文风、纯净 DLC 与「总控台发单 + 子对话执行 + 独立验收」协作规范。
+- **`tools/`**（**工业级分片蓝图编译器 + 硬核体检 v3 + 并发安全门禁钩子**，零外部依赖 Node.js）
+  - `init_card.js` / `compile_card.js` / `extract_to_blueprint.js` / `card_builder_lib.js`：把大卡拆成 `blueprint/` 纯 JSON 小片（每片 8~15 条）+ `00_manifest.json` 总账本强对账，杜绝手写打包脚本错格式与大卡写到后半段偷懒缩水，支持千条级老卡无损反解与增量重编译；
+  - `audit_latest_cards.js`（v3）：内置 V2/V3 双块校验、咩咩制卡台模板硬检、时间线零杂项头检测、反批量套壳假人检测、地点状态栏仿真与 `ST/worlds` 双结构检测；
+  - `card_qa_gate.js` + `zcode-config.example.json` + `AGENTS.example.md`：ZCode 工作区开机契约与并发安全自动门禁钩子（按会话精准绑定各自产出的卡，多 IP 并发 0 串扰，未达 0 硬错自动拦回修复）。
 
 ---
 
@@ -64,6 +68,15 @@ miemie-card-skills/
 │  └─ ziliao.md                 # /ziliao 快捷命令
 ├─ memory-pack/
 │  └─ AI制卡经验包.md            # 给 AI 读的实战红线与记忆经验包
+├─ tools/                       # 工业级分片蓝图编译器 + v3 体检门禁 + ZCode 并发安全钩子
+│  ├─ init_card.js              # 初始化分片 blueprint/ 与 00_manifest.json 总账本
+│  ├─ compile_card.js           # 单片秒检(--check-file) / 进度看板(--status) / 一键编译与仲裁
+│  ├─ extract_to_blueprint.js   # 现有 PNG 卡（含千条巨卡）无损反解为分片蓝图
+│  ├─ card_builder_lib.js       # 公共打包底座（双块 V2/V3 PNG + 原生 ST/worlds 双结构）
+│  ├─ audit_latest_cards.js     # v3 硬核全维度体检（零外部依赖）
+│  ├─ card_qa_gate.js           # ZCode 并发安全项目级门禁钩子脚本
+│  ├─ zcode-config.example.json # ZCode .zcode/config.json 钩子配置模板
+│  └─ AGENTS.example.md         # 工作区 AGENTS.md 开机铁律模板
 ├─ .gitignore
 └─ README.md
 ```

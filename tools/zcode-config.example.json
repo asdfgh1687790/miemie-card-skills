@@ -1,0 +1,56 @@
+{
+  "hooks": {
+    "enabled": true,
+    "timeoutMs": 30000,
+    "events": {
+      "SessionStart": [
+        {
+          "hooks": [
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "${ZCODE_PROJECT_DIR}/.zcode/hooks/card_qa_gate.js",
+                "start"
+              ],
+              "timeoutMs": 10000
+            }
+          ]
+        }
+      ],
+      "PostToolUse": [
+        {
+          "matcher": "Bash|Write|Edit",
+          "hooks": [
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "${ZCODE_PROJECT_DIR}/.zcode/hooks/card_qa_gate.js",
+                "post"
+              ],
+              "timeoutMs": 30000,
+              "statusMessage": "正在自动跑角色卡硬核质检门禁 v3..."
+            }
+          ]
+        }
+      ],
+      "Stop": [
+        {
+          "hooks": [
+            {
+              "type": "process",
+              "command": "node",
+              "args": [
+                "${ZCODE_PROJECT_DIR}/.zcode/hooks/card_qa_gate.js",
+                "stop"
+              ],
+              "timeoutMs": 30000,
+              "statusMessage": "收工前复检刚产出的角色卡是否 0 硬错..."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

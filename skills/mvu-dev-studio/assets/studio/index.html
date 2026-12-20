@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MVU 积木开发工坊 — 后哈基米时代抗降智制卡辅助面板</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">🧱</div>
+      <div>
+        <h1>MVU 积木开发工坊</h1>
+        <p class="subtitle">像搭积木一样拼出抗降智 MVU 角色卡 · 实时联动生成全部脚本与正则</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <label class="inline-field">
+        <span>项目名称</span>
+        <input id="project-name-input" type="text" placeholder="例如：异界冒险开荒卡" />
+      </label>
+      <label class="inline-field">
+        <span>起手积木模板</span>
+        <select id="preset-select">
+          <option value="miemie">🐑 咩系沙盒卡标准适配模板</option>
+          <option value="rpg" selected>RPG 冒险开荒（经典推荐）</option>
+          <option value="romance">恋爱养成（好感分阶段）</option>
+          <option value="apocalypse">末世生存（含预审核+进阶EJS）</option>
+          <option value="blank">空白积木板（从零开始）</option>
+        </select>
+      </label>
+      <button id="btn-apply-preset" class="btn btn-secondary" type="button">载入模板</button>
+      <button id="btn-quick-save" class="btn btn-secondary" type="button">💾 保存蓝图</button>
+      <button id="btn-quick-export" class="btn btn-primary" type="button">📦 导出成品包</button>
+    </div>
+  </header>
+
+  <!-- Imported Existing Card Bar (PNG/JSON + Miemie Auto-Adapter) -->
+  <section class="import-bar" id="card-import-bar">
+    <div class="import-bar-row">
+      <div class="import-bar-title">🎴 导入已有角色卡制作 MVU（支持 PNG / JSON，自动识别咩系卡并拆解状态栏与时间线）</div>
+      <div class="import-controls">
+        <label class="inline-field">
+          <span>本机卡库快选</span>
+          <select id="local-card-select">
+            <option value="">正在扫描本地角色卡...</option>
+          </select>
+        </label>
+        <button id="btn-import-local" class="btn btn-primary btn-xs" type="button">⚡ 导入选中卡</button>
+        <label class="inline-field">
+          <span>或路径</span>
+          <input id="import-path-input" type="text" placeholder="粘贴本地 .png / .json 路径..." style="min-width:190px" />
+        </label>
+        <button id="btn-import-path" class="btn btn-secondary btn-xs" type="button">读取路径</button>
+        <input id="import-file-input" type="file" accept=".png,.json" class="hidden" />
+        <button id="btn-import-upload" class="btn btn-secondary btn-xs" type="button">📂 上传 PNG/JSON</button>
+        <button id="btn-refresh-local-cards" class="btn btn-xs" type="button" title="刷新本机卡库">🔄</button>
+      </div>
+    </div>
+    <div id="imported-card-banner" class="imported-card-banner hidden">
+      <div class="imported-card-meta">
+        <span id="imported-badge" class="miemie-pill">已载入角色卡</span>
+        <strong id="imported-card-name"></strong>
+        <span id="imported-card-stats" class="imported-card-stats"></span>
+      </div>
+      <div class="canvas-actions">
+        <button id="btn-banner-compile" class="btn btn-primary btn-xs" type="button">🚀 一键编译 MVU 成品卡副本 (PNG/JSON)</button>
+        <button id="btn-clear-imported" class="btn btn-xs" type="button">解除绑定</button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="nav-tabs" role="tablist">
+    <button class="nav-tab active" data-tab="builder" role="tab" aria-selected="true" type="button">
+      <span class="tab-step">第 1 步</span>
+      <span class="tab-label">🧱 积木搭变量</span>
+    </button>
+    <button class="nav-tab" data-tab="beautify" role="tab" aria-selected="false" type="button">
+      <span class="tab-step">第 2 步</span>
+      <span class="tab-label">🎨 自定义与图片美化</span>
+    </button>
+    <button class="nav-tab" data-tab="advanced" role="tab" aria-selected="false" type="button">
+      <span class="tab-step">第 3 步</span>
+      <span class="tab-label">⚙️ 正则与进阶积木</span>
+    </button>
+    <button class="nav-tab" data-tab="doctor" role="tab" aria-selected="false" type="button">
+      <span class="tab-step">第 4 步</span>
+      <span class="tab-label">🩺 小白体检 & 急诊室</span>
+    </button>
+    <button class="nav-tab" data-tab="export" role="tab" aria-selected="false" type="button">
+      <span class="tab-step">第 5 步</span>
+      <span class="tab-label">📦 导出 & 交给 ZCode</span>
+    </button>
+  </nav>
+
+  <main class="main-shell">
+    <!-- TAB 1: BLOCK BUILDER -->
+    <section id="tab-builder" class="tab-panel active">
+      <div class="builder-layout">
+        <!-- Left: Palette & Anti-Dumb Settings -->
+        <aside class="panel palette-col">
+          <div class="panel-head">
+            <h2>积木抽屉</h2>
+            <span class="hint">点击或拖到中间画布</span>
+          </div>
+          <div id="palette-list" class="palette-list"></div>
+
+          <div class="divider"></div>
+
+          <div class="panel-head">
+            <h2>抗降智总开关</h2>
+            <span class="hint">自动同步到右侧代码</span>
+          </div>
+          <div class="settings-form">
+            <label class="field">
+              <span>变量更新模式</span>
+              <select id="meta-update-mode">
+                <option value="extra_model">额外模型解析（大卡推荐，关闭格式强调）</option>
+                <option value="inline_ai">随 AI 输出（自动开启格式强调）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>MVU 框架 CDN 节点</span>
+              <select id="meta-cdn">
+                <option value="testingcf">testingcf.jsdelivr.net（主力默认）</option>
+                <option value="fastly">fastly.jsdelivr.net（白框备用）</option>
+              </select>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>&lt;Analysis&gt; 思维链语言</span>
+                <select id="meta-analysis-lang">
+                  <option value="zh">简体中文逐条诘问（推荐）</option>
+                  <option value="classical_zh">文言文（逼迫深度思考）</option>
+                  <option value="en">英文（放宽字数）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>字数上限</span>
+                <input id="meta-analysis-words" type="number" min="120" max="800" step="20" value="250" />
+              </label>
+            </div>
+            <label class="field">
+              <span>绑定世界书名称（供进阶 EJS 用）</span>
+              <input id="meta-worldbook-name" type="text" placeholder="角色世界书" />
+            </label>
+            <div class="miemie-box">
+              <div class="miemie-box-head">🐑 咩系卡专项适配</div>
+              <label class="check-pill">
+                <input id="meta-miemie-mode" type="checkbox" />
+                <span>启用咩卡规范（无等级/EXP，保留清空变量/战斗链）</span>
+              </label>
+              <label class="check-pill">
+                <input id="meta-first-turn-init" type="checkbox" />
+                <span>首轮定值待定（-1/空串不写死，开局首轮补全）</span>
+              </label>
+              <label class="check-pill">
+                <input id="meta-disable-xml-status" type="checkbox" checked />
+                <span>编译时自动关闭原卡旧 XML 状态栏防串台</span>
+              </label>
+              <label class="field">
+                <span>状态栏挂载方式</span>
+                <select id="meta-status-mount">
+                  <option value="regex_iframe">正则替换占位符（iframe 大前端）</option>
+                  <option value="script_floor">🐑 脚本直挂楼底（跳过0楼与&lt;opening&gt;，不卡）</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center: Visual Interlocking Block Canvas + Inspector -->
+        <section class="panel canvas-col">
+          <div class="panel-head">
+            <div>
+              <h2>变量积木画布 <span id="block-stats" class="badge"></span></h2>
+              <p class="panel-desc">点任意积木可在下方微调默认值、范围和变化规则；分组/动态列表内可直接拖入子积木。</p>
+            </div>
+            <div class="canvas-actions">
+              <button id="btn-expand-all" class="btn btn-xs" type="button">全部展开</button>
+              <button id="btn-collapse-all" class="btn btn-xs" type="button">全部折叠</button>
+            </div>
+          </div>
+
+          <div id="block-canvas" class="block-canvas" data-drop-parent="root"></div>
+
+          <div id="block-inspector" class="inspector-card hidden"></div>
+        </section>
+
+        <!-- Right: Live Synchronized Code & Visual Status Bar Preview -->
+        <section class="panel preview-col">
+          <div class="panel-head">
+            <h2>实时联动成品</h2>
+            <button id="btn-copy-preview" class="btn btn-primary btn-xs" type="button">📋 复制当前内容</button>
+          </div>
+
+          <div class="subtabs" id="preview-subtabs">
+            <button class="subtab active" data-artifact="zodSchemaJs" type="button">Zod 脚本</button>
+            <button class="subtab" data-artifact="initvarYaml" type="button">initvar</button>
+            <button class="subtab" data-artifact="outputFormatEntry" type="button">输出格式(含白名单)</button>
+            <button class="subtab" data-artifact="updateRulesEntry" type="button">电报体规则</button>
+            <button class="subtab" data-artifact="floorStatusScriptJs" type="button">🐑 楼底状态栏脚本</button>
+            <button class="subtab" data-artifact="statusBarHtml" type="button">iframe 状态栏 HTML</button>
+            <button class="subtab" data-artifact="statusPreview" type="button">✨ 状态栏模拟效果</button>
+            <button class="subtab" data-artifact="mvuLoaderJs" type="button">MVU 脚本</button>
+          </div>
+
+          <div id="artifact-tip" class="artifact-tip"></div>
+          <pre id="artifact-code" class="code-viewer"></pre>
+          <div id="status-live-preview" class="status-live-preview hidden"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 2: CUSTOM THEME & IMAGE BEAUTIFIER -->
+    <section id="tab-beautify" class="tab-panel">
+      <div class="beautify-grid">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>🎨 状态栏自定义与图片美化</h2>
+              <p class="panel-desc">自动同步生效到「🐑 楼底直挂状态栏脚本」「iframe 状态栏 HTML」与「[美化]变量更新折叠块」三处代码。</p>
+            </div>
+            <button id="btn-reset-theme" class="btn btn-xs" type="button">重置默认</button>
+          </div>
+
+          <div class="beautify-section">
+            <h3>1. 一键风格预设</h3>
+            <div id="theme-preset-grid" class="theme-preset-grid"></div>
+          </div>
+
+          <div class="beautify-section">
+            <h3>2. 自选背景图片美化（本地选图自动压缩防撑爆卡体积 / 外链 / 一键用当前卡封面）</h3>
+            <div class="img-picker-actions">
+              <input id="theme-bg-file" type="file" accept="image/*" class="hidden" />
+              <button id="btn-theme-bg-upload" class="btn btn-primary btn-xs" type="button">📂 本地选背景图</button>
+              <button id="btn-theme-bg-cover" class="btn btn-secondary btn-xs" type="button">🎴 复用已导入卡封面</button>
+              <button id="btn-theme-bg-clear" class="btn btn-danger btn-xs" type="button">清除背景图</button>
+              <span id="theme-bg-size-hint" class="hint"></span>
+            </div>
+            <label class="field">
+              <span>或填写背景图外链 URL（https://...，适合图床零体积）</span>
+              <input id="theme-bg-url" type="text" placeholder="https://example.com/bg.webp 或使用上方按钮选本地图" />
+            </label>
+            <div class="beautify-controls-grid">
+              <label class="field">
+                <span>遮罩压暗：<strong id="val-bg-dim">55%</strong>（让文字更清晰）</span>
+                <input id="theme-bg-dim" type="range" min="0" max="92" value="55" />
+              </label>
+              <label class="field">
+                <span>背景模糊：<strong id="val-bg-blur">2px</strong></span>
+                <input id="theme-bg-blur" type="range" min="0" max="20" value="2" />
+              </label>
+              <label class="field">
+                <span>铺满方式</span>
+                <select id="theme-bg-fit">
+                  <option value="cover">铺满裁切 (cover)</option>
+                  <option value="contain">完整留边 (contain)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>取景焦点</span>
+                <select id="theme-bg-pos">
+                  <option value="center">居中 (center)</option>
+                  <option value="top">靠上·保人物脸部 (top)</option>
+                  <option value="bottom">靠下 (bottom)</option>
+                  <option value="left">靠左 (left)</option>
+                  <option value="right">靠右 (right)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="beautify-section">
+            <h3>3. 标题角标 / 角色头像图（可选）</h3>
+            <div class="img-picker-actions">
+              <input id="theme-avatar-file" type="file" accept="image/*" class="hidden" />
+              <button id="btn-theme-avatar-upload" class="btn btn-secondary btn-xs" type="button">📂 本地选头像/徽章图</button>
+              <button id="btn-theme-avatar-cover" class="btn btn-secondary btn-xs" type="button">🎴 复用已导入卡封面</button>
+              <button id="btn-theme-avatar-clear" class="btn btn-danger btn-xs" type="button">清除头像</button>
+            </div>
+            <div class="beautify-controls-grid">
+              <label class="field">
+                <span>或头像外链 URL</span>
+                <input id="theme-avatar-url" type="text" placeholder="https://example.com/avatar.png" />
+              </label>
+              <label class="field">
+                <span>头像尺寸：<strong id="val-avatar-size">44px</strong></span>
+                <input id="theme-avatar-size" type="range" min="28" max="84" value="44" />
+              </label>
+            </div>
+            <label class="field">
+              <span>状态栏副标题（如世界观标语 / 纪年提示，可留空）</span>
+              <input id="theme-subtitle" type="text" placeholder="例如：米德加魔晄都市 · 实时战况监测" />
+            </label>
+          </div>
+
+          <div class="beautify-section">
+            <h3>4. 配色、圆角与字体微调</h3>
+            <div class="color-grid">
+              <label class="color-chip"><span>底色</span><input id="theme-panel-bg" type="color" value="#11141c" /></label>
+              <label class="color-chip"><span>卡片底</span><input id="theme-card-bg" type="color" value="#181d29" /></label>
+              <label class="color-chip"><span>主强调</span><input id="theme-accent" type="color" value="#60a5fa" /></label>
+              <label class="color-chip"><span>进度渐变</span><input id="theme-accent2" type="color" value="#34d399" /></label>
+              <label class="color-chip"><span>正文字</span><input id="theme-text-color" type="color" value="#e8ecf5" /></label>
+              <label class="color-chip"><span>次级字</span><input id="theme-muted-color" type="color" value="#94a3b8" /></label>
+            </div>
+            <div class="beautify-controls-grid">
+              <label class="field">
+                <span>卡片不透明度：<strong id="val-card-opacity">82%</strong>（越低越透背景图）</span>
+                <input id="theme-card-opacity" type="range" min="25" max="100" value="82" />
+              </label>
+              <label class="field">
+                <span>圆角弧度：<strong id="val-radius">12px</strong></span>
+                <input id="theme-radius" type="range" min="0" max="24" value="12" />
+              </label>
+              <label class="field">
+                <span>字体风格</span>
+                <select id="theme-font">
+                  <option value="sans">现代无衬线（清晰通用）</option>
+                  <option value="serif">古典衬线宋体（仙侠/奇幻/纸笺）</option>
+                  <option value="mono">等宽终端体（赛博/科幻 HUD）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>边框色（CSS）</span>
+                <input id="theme-border-color" type="text" value="rgba(255,255,255,0.12)" />
+              </label>
+            </div>
+            <label class="field">
+              <span>（进阶可选）附加自定义 CSS（自动注入到生成的状态栏里）</span>
+              <textarea id="theme-custom-css" rows="3" placeholder=".ms-box, .mvu-panel { border-width: 2px; }"></textarea>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel beautify-preview-col">
+          <div class="panel-head">
+            <div>
+              <h2>✨ 状态栏所见即所得实时预览</h2>
+              <p class="panel-desc">这里看到的背景图、遮罩、头像、颜色与进度条会原样编译进角色卡！</p>
+            </div>
+            <div class="canvas-actions">
+              <button id="btn-copy-themed-script" class="btn btn-secondary btn-xs" type="button">📋 复制楼底脚本</button>
+              <button id="btn-copy-themed-html" class="btn btn-secondary btn-xs" type="button">📋 复制 iframe HTML</button>
+              <button id="btn-beautify-compile" class="btn btn-primary btn-xs" type="button">🎴 直接编译成品卡</button>
+            </div>
+          </div>
+
+          <div id="beautify-live-stage" class="beautify-live-stage"></div>
+
+          <div class="divider"></div>
+          <div class="hint">
+            💡 <strong>体积小贴士</strong>：本地选的背景图会自动压缩到 900px 宽以内（通常仅 40~120KB）内嵌为 Data URL，<strong>不依赖外网图床、导入任意酒馆永不裂图</strong>；如果想彻底 0 体积，也可以直接填 HTTPS 图床外链。
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 3: REGEX & ADVANCED 3-PACK -->
+    <section id="tab-advanced" class="tab-panel">
+      <div class="advanced-grid">
+        <!-- Left: 4+1 Regex Studio -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>4+1 套角色局部正则生成器</h2>
+              <p class="panel-desc">自动配好作用范围与表层替换勾选，杜绝「隐藏导致美化失效」和「长聊变卡」坑点。</p>
+            </div>
+            <button id="btn-copy-all-regex" class="btn btn-primary btn-xs" type="button">📋 复制全部正则 JSON</button>
+          </div>
+
+          <div class="toggle-bar">
+            <label class="check-pill">
+              <input id="opt-hide-update-display" type="checkbox" />
+              <span>彻底隐藏变量块（不勾选=保留折叠美化块，方便调试）</span>
+            </label>
+            <label class="check-pill">
+              <input id="opt-conflict-safe-regex" type="checkbox" />
+              <span>启用防全局/预设正则冲突兜底模式</span>
+            </label>
+            <label class="check-pill">
+              <input id="opt-include-statusbar-regex" type="checkbox" checked />
+              <span>生成第 +1 条「MVU状态栏」正则（悬浮脚本卡可取消）</span>
+            </label>
+            <label class="inline-field compact">
+              <span>界面占位符最大深度（推荐 2~3）</span>
+              <input id="opt-placeholder-depth" type="number" min="0" max="10" value="2" />
+            </label>
+          </div>
+
+          <div id="regex-cards" class="regex-cards"></div>
+        </section>
+
+        <!-- Right: 3 Advanced Tricks -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>进阶骚操作积木工坊（三件套）</h2>
+              <p class="panel-desc">零门槛使用帖子里的三大进阶架构：前端写回、预审核队列、JS 全自动控世界书。</p>
+            </div>
+          </div>
+
+          <div class="subtabs" id="adv-subtabs">
+            <button class="subtab active" data-adv="ejs" type="button">⚡ JS 控世界书(进阶EJS)</button>
+            <button class="subtab" data-adv="feWrite" type="button">📝 开局前端写回后端</button>
+            <button class="subtab" data-adv="preaudit" type="button">🛡️ 预审核队列闭环</button>
+          </div>
+
+          <!-- Adv 1: JS Auto Worldbook -->
+          <div id="adv-pane-ejs" class="adv-pane active">
+            <div class="adv-help">
+              用一句大白话积木替代难懂的传统 EJS 装饰器：只要 MVU 变量满足条件，自动帮你在酒馆里点亮对应世界书条目的蓝绿灯（自带防重入并发锁）。导入咩卡后会自动填充全部时间线条目供点选！
+            </div>
+            <datalist id="imported-wb-entries-datalist"></datalist>
+            <div id="ejs-rules-list" class="rule-builder-list"></div>
+            <button id="btn-add-ejs-rule" class="btn btn-secondary btn-xs" type="button">＋ 添加一条世界书自动开关积木</button>
+            <div class="code-box-head">
+              <span>生成的角色脚本代码（粘贴到酒馆助手 → 角色脚本）</span>
+              <button class="btn btn-xs copy-adv-btn" data-target="adv-ejs-code" type="button">📋 复制脚本</button>
+            </div>
+            <pre id="adv-ejs-code" class="code-viewer compact"></pre>
+          </div>
+
+          <!-- Adv 2: Frontend Write Back -->
+          <div id="adv-pane-feWrite" class="adv-pane">
+            <div class="adv-help">
+              开局捏人/设置页不要指望首轮 AI 读提示词去初始化！选择要写入的变量积木，生成 <code>Mvu.getMvuData → _.set → Mvu.replaceMvuData</code> 三步直写代码。
+            </div>
+            <div id="fe-targets-list" class="rule-builder-list"></div>
+            <button id="btn-add-fe-target" class="btn btn-secondary btn-xs" type="button">＋ 添加一个前端写回目标</button>
+            <div class="code-box-head">
+              <span>生成的前端写回函数（粘贴进你的开局 HTML/JS 面板）</span>
+              <button class="btn btn-xs copy-adv-btn" data-target="adv-fe-code" type="button">📋 复制代码</button>
+            </div>
+            <pre id="adv-fe-code" class="code-viewer compact"></pre>
+          </div>
+
+          <!-- Adv 3: Preaudit Queue -->
+          <div id="adv-pane-preaudit" class="adv-pane">
+            <div class="adv-help">
+              兼顾玩家自由制造与作者世界观约束：玩家在前端提交自定义配方/技能写入「预审核队列」→ 下一轮变量 AI 在 <code>&lt;Analysis&gt;</code> 里审核 → 通过则 <code>insert</code> 正式表并 <code>remove</code> 待审项，不通过直接 <code>remove</code>。
+            </div>
+            <div id="preaudit-status-bar" class="preaudit-status-bar"></div>
+            <div class="code-box-head">
+              <span>生成的前端提交待审代码</span>
+              <button class="btn btn-xs copy-adv-btn" data-target="adv-preaudit-code" type="button">📋 复制代码</button>
+            </div>
+            <pre id="adv-preaudit-code" class="code-viewer compact"></pre>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 3: DOCTOR & TROUBLESHOOTING -->
+    <section id="tab-doctor" class="tab-panel">
+      <div class="doctor-grid">
+        <!-- Left: 4-step Symptom Triage -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>小白 4 步故障急诊室</h2>
+              <p class="panel-desc">照着酒馆里看到的现象勾一勾，立刻定位是 Zod、状态栏、CDN、正则还是模型配置出了问题。</p>
+            </div>
+          </div>
+
+          <div id="symptom-form" class="symptom-form"></div>
+          <div id="diagnosis-results" class="diagnosis-results"></div>
+
+          <div class="divider"></div>
+          <div class="plugin-cheatsheet">
+            <h3>MVU 插件防翻车黄金配置速查</h3>
+            <ul>
+              <li><strong>变量更新方式：</strong>中大卡选「额外模型解析」，少截断、少掉格式。</li>
+              <li><strong>最大回复 token：</strong><strong>务必拉到 10000+（直接填 65535）</strong>！默认 4096 必截断 <code>&lt;/JSONPatch&gt;</code>。</li>
+              <li><strong>破限方案：</strong>默认用内置破限；遇到模型只回“喵，收到了喵”立刻切「当前预设破限」。</li>
+              <li><strong>假流式渠道：</strong>务必勾选「兼容假流式」；请求策略选「依次请求，失败后重试」。</li>
+              <li><strong>火山方舟豆包端点：</strong>按量 <code>.../api/v3/chat/completions</code>；Coding Plan 用 <code>.../api/coding</code>。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Right: Static Code & Patch Auditor -->
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>代码 & 变量块自动体检器</h2>
+              <p class="panel-desc">把你的 Zod 脚本、输出格式或 AI 吐出的 &lt;UpdateVariable&gt; 贴进来，自动比对当前积木板抓 Bug。</p>
+            </div>
+            <div class="canvas-actions">
+              <button id="btn-fill-bad-sample" class="btn btn-secondary btn-xs" type="button">🧪 填入翻车样例</button>
+              <button id="btn-fill-current-sample" class="btn btn-secondary btn-xs" type="button">📥 填入当前生成物</button>
+              <button id="btn-run-audit" class="btn btn-primary btn-xs" type="button">🔍 立即体检</button>
+            </div>
+          </div>
+
+          <div class="audit-inputs">
+            <label class="field">
+              <span>1. 贴入 AI 输出的 &lt;UpdateVariable&gt; 或 &lt;JSONPatch&gt;（自动核对当前积木路径 & 标签闭合）</span>
+              <textarea id="audit-update-block" rows="5" placeholder='<UpdateVariable>&#10;<JSONPatch>&#10;[{ "op": "delta", "path": "/主角/状态值/血量", "value": -15 }]&#10;</JSONPatch>&#10;</UpdateVariable>'></textarea>
+            </label>
+            <label class="field">
+              <span>2. 贴入你的 Zod Schema 脚本（检测裸 z.number/z.string、缺 prefault/parseStr 等）</span>
+              <textarea id="audit-zod-code" rows="4" placeholder="粘贴你的 Zod 脚本内容..."></textarea>
+            </label>
+            <label class="field">
+              <span>3. 贴入你的 [mvu_update]变量输出格式（检测 80 词英文陷阱与缺失 valid_paths）</span>
+              <textarea id="audit-output-format" rows="4" placeholder="粘贴世界书里的变量输出格式条目..."></textarea>
+            </label>
+          </div>
+
+          <div id="audit-report" class="audit-report"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 4: EXPORT & HANDOFF -->
+    <section id="tab-export" class="tab-panel">
+      <div class="export-grid">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>打包导出 & 交给 ZCode 继续整合</h2>
+              <p class="panel-desc">一键输出全部 11 个即用文件到本地工作区，或生成交接指令发给 ZCode 写入指定角色卡。</p>
+            </div>
+          </div>
+
+          <div class="settings-form">
+            <label class="field">
+              <span>（可选）要改造的本地角色卡 PNG / JSON 路径</span>
+              <input id="meta-target-card" type="text" placeholder="例如：D:\w\ST\角色卡\我的卡.png（留空则表示新卡/独立组件包）" />
+            </label>
+            <label class="field">
+              <span>给 ZCode 的补充说明（画风、特殊机制、想要的状态栏视觉等）</span>
+              <textarea id="meta-notes" rows="4" placeholder="例如：状态栏想要赛博暗金风格，额外加一个使用药水按钮..."></textarea>
+            </label>
+          </div>
+
+          <div class="export-actions">
+            <button id="btn-compile-card" class="btn btn-primary" type="button">🎴 编译并生成 MVU 成品卡副本（PNG + JSON）</button>
+            <button id="btn-export-bundle" class="btn btn-secondary" type="button">📦 导出独立 MVU 组件包（12 文件）</button>
+            <button id="btn-save-blueprint" class="btn btn-secondary" type="button">💾 仅保存蓝图 JSON</button>
+          </div>
+
+          <div id="export-result-box" class="export-result-box hidden">
+            <h3 id="export-result-title">操作完成</h3>
+            <p id="export-result-path" class="mono-path"></p>
+            <ul id="export-file-list" class="file-chips"></ul>
+            <div class="code-box-head">
+              <span>复制下面这段话发给当前 ZCode 对话框即可继续制作：</span>
+              <div class="canvas-actions">
+                <button id="btn-fill-zcode" class="btn btn-secondary btn-xs hidden" type="button">✨ 填入 ZCode 输入框</button>
+                <button id="btn-copy-handoff" class="btn btn-primary btn-xs" type="button">📋 复制交接指令</button>
+              </div>
+            </div>
+            <pre id="handoff-prompt-box" class="code-viewer compact"></pre>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>已保存的本地积木蓝图</h2>
+              <p class="panel-desc">保存在工作区 <code>.mvu-dev-studio/blueprints/</code> 下，随时载入继续改。</p>
+            </div>
+            <button id="btn-refresh-blueprints" class="btn btn-xs" type="button">🔄 刷新列表</button>
+          </div>
+          <div id="saved-blueprints-list" class="saved-list"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

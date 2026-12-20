@@ -6,6 +6,11 @@
   - 完整咩系角色卡模板（`charV2` 16 栏位、4 类时间线、单条目设定、照相机地点、5 类世界规则、开场随机池、状态栏、6 段战斗思维链、话题池）、三波流水线、强制联网与资料覆盖门槛、只读格式自检与双载荷 PNG 打包工具，并保留深度心理、MVU、前端与数据库适配能力。
 - **`skills/miemie-ziliao-fullstack/`**（**咩咩资料台** 1.2.1，可选）+ **`commands/ziliao.md`**（`/ziliao`）
   - 同样是 **Agent Skill（不是桌面软件）**。面向超大型或冷门作品，按 14 维度深度联网查资并生成带 `S`/`E` 证据台账的六类资料包。
+- **`skills/mvu-dev-studio/`**（**MVU 积木开发工坊** 0.3.0）+ **`commands/mvu-studio.md`**（`/mvu-studio`）
+  - 面向“后哈基米时代”的 **SillyTavern MVU 积木式可视化开发工坊与抗降智实战 Skill**（零 npm 依赖，纯 Node 内建模块）：
+    - **导入已有 PNG/JSON 角色卡 + 咩系沙盒卡专项适配**：自动扫描/导入本机已有角色卡，识别 `🗑️清空局部变量` / `status_format` / `<world_timeline>` / `<opening>` 等咩卡特征；自动把原 XML 状态栏字段与 `<!-- 规则:... -->` 拆解为积木块、启用首轮定值待定(`-1`)、编译时自动关闭旧 XML 状态栏防串台、默认采用跳过 0 楼与 `<opening>` 的楼底直挂状态栏脚本，并一键编译输出保留原封面且同步 `ccv3`+`chara` 双块的 MVU 成品卡副本（PNG+JSON）。
+    - **🎨 自定义与自选图片状态栏美化**：内置 6 套风格预设、取色/圆角/透明度/字体/自定义 CSS，支持**本地选图（前端自动压缩内嵌永不裂图）/ 图床外链 / 一键复用已导入角色卡封面**作为背景图与标题头像，所见即所得实时预览并同步生效到楼底脚本、iframe HTML 与美化折叠块正则。
+    - **抗降智全链路生成 + 进阶三件套 + 急诊体检室**：实时联动生成高健壮 Zod（`coerce`+`catch`+`prefault`+`parseStr`）、`initvar` YAML、`valid_paths` 白名单 + 中文逐条诘问 `<Analysis>`、电报体规则、`4+1` 局部正则、前端直写后端 / MVU 预审核队列 / JS 自动控世界书（进阶 EJS），以及小白 4 步报错急诊室与静态代码体检器；在 ZCode 桌面端还支持 `--inject-button` 在输入框旁挂载「🧱 MVU工坊」快捷浮窗按钮。
 - **`memory-pack/AI制卡经验包.md`**（**AI 实战经验包**）
   - 沉淀数十张大世界卡实战排雷经验：酒馆世界书工程防错 16 条铁律、反大模型幻觉考据 7 条铁律（含反脚本批量套壳假人）、角色去原作主角中心化、双门禁格式规范、纯净 `<world_timeline>` 零杂项头、外置文风、纯净 DLC 与「总控台发单 + 子对话执行 + 独立验收」协作规范。
 - **`tools/`**（**工业级分片蓝图编译器 + 硬核体检 v3 + 并发安全门禁钩子**，零外部依赖 Node.js）
@@ -21,8 +26,8 @@
 
 ```text
 请帮我克隆这个仓库：https://github.com/asdfgh1687790/miemie-card-skills.git
-1. 把仓库里 skills/ 下的 miemie-zhika-fullstack（咩咩制卡器）和 miemie-ziliao-fullstack（咩咩资料台）复制到你当前客户端对应的 skills 目录；
-2. 把 commands/ 下的 zhika.md 和 ziliao.md 复制到对应的 commands 目录（如当前客户端支持斜杠命令）；
+1. 把仓库里 skills/ 下的 miemie-zhika-fullstack（咩咩制卡器）、miemie-ziliao-fullstack（咩咩资料台）和 mvu-dev-studio（MVU 积木开发工坊）复制到你当前客户端对应的 skills 目录；
+2. 把 commands/ 下的 zhika.md、ziliao.md 和 mvu-studio.md 复制到对应的 commands 目录（如当前客户端支持斜杠命令）；
 3. 完整读取 memory-pack/AI制卡经验包.md，将其中的全部制卡红线与验收规范保存为我的长期项目记忆（若未安装记忆插件，请把它复制到我当前工作区并在规则文件中引用）；
 4. 完成后告诉我重启客户端即可生效。
 ```
@@ -62,10 +67,12 @@
 miemie-card-skills/
 ├─ skills/
 │  ├─ miemie-zhika-fullstack/   # 咩咩制卡器 2.0.0 技能本体
-│  └─ miemie-ziliao-fullstack/  # 咩咩资料台 1.2.1 技能本体（可选）
+│  ├─ miemie-ziliao-fullstack/  # 咩咩资料台 1.2.1 技能本体（可选）
+│  └─ mvu-dev-studio/           # MVU 积木开发工坊 0.3.0（导入现有卡/咩卡适配/图片美化/报错急诊）
 ├─ commands/
 │  ├─ zhika.md                  # /zhika 快捷命令
-│  └─ ziliao.md                 # /ziliao 快捷命令
+│  ├─ ziliao.md                 # /ziliao 快捷命令
+│  └─ mvu-studio.md             # /mvu-studio 快捷命令
 ├─ memory-pack/
 │  └─ AI制卡经验包.md            # 给 AI 读的实战红线与记忆经验包
 ├─ tools/                       # 工业级分片蓝图编译器 + v3 体检门禁 + ZCode 并发安全钩子

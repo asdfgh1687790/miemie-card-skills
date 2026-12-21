@@ -232,7 +232,111 @@
           </div>
 
           <div class="beautify-section">
-            <h3>2. 自选背景图片美化（本地选图自动压缩防撑爆卡体积 / 外链 / 一键用当前卡封面）</h3>
+            <h3>2. 🔘 自定义面板形态 &amp; 呼出按钮（位置 / 8种形状 / 导入图片当按钮）</h3>
+            <div class="beautify-controls-grid">
+              <label class="field">
+                <span>面板展开方式</span>
+                <select id="theme-panel-mode">
+                  <option value="inline_bottom">楼底内嵌展开（咩卡经典）</option>
+                  <option value="floating_popup">贴近按钮悬浮卡片</option>
+                  <option value="center_modal">屏幕居中弹窗（带遮罩）</option>
+                  <option value="side_drawer">右侧滑出抽屉</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>按钮停靠位置</span>
+                <select id="theme-btn-position">
+                  <option value="inline_left">楼底居左</option>
+                  <option value="inline_center">楼底居中</option>
+                  <option value="inline_right">楼底居右</option>
+                  <option value="bottom_right">屏幕右下角（悬浮）</option>
+                  <option value="bottom_left">屏幕左下角（悬浮）</option>
+                  <option value="top_right">屏幕右上角（悬浮）</option>
+                  <option value="top_left">屏幕左上角（悬浮）</option>
+                  <option value="right_middle">屏幕右侧边（悬浮）</option>
+                  <option value="left_middle">屏幕左侧边（悬浮）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>悬浮水平边距 X：<strong id="val-btn-ox">20px</strong></span>
+                <input id="theme-btn-ox" type="range" min="0" max="240" value="20" />
+              </label>
+              <label class="field">
+                <span>悬浮垂直边距 Y：<strong id="val-btn-oy">76px</strong></span>
+                <input id="theme-btn-oy" type="range" min="0" max="240" value="76" />
+              </label>
+              <label class="field">
+                <span>弹窗/抽屉宽度：<strong id="val-panel-width">560px</strong></span>
+                <input id="theme-panel-width" type="range" min="300" max="880" step="20" value="560" />
+              </label>
+              <label class="field">
+                <span>按钮尺寸：<strong id="val-btn-size">52px</strong></span>
+                <input id="theme-btn-size" type="range" min="32" max="120" value="52" />
+              </label>
+            </div>
+
+            <div class="field">
+              <span>按钮形状（选「透明异形纯图」可直接拿抠好透明底的 PNG/WebP 当异形按钮）</span>
+              <div id="btn-shape-grid" class="shape-grid"></div>
+            </div>
+
+            <div class="img-picker-actions">
+              <input id="theme-btn-file" type="file" accept="image/*" class="hidden" />
+              <button id="btn-theme-btn-upload" class="btn btn-primary btn-xs" type="button">🖼️ 导入图片当按钮（保留透明底）</button>
+              <button id="btn-theme-btn-cover" class="btn btn-secondary btn-xs" type="button">🎴 用当前卡封面当按钮</button>
+              <button id="btn-theme-btn-clear" class="btn btn-danger btn-xs" type="button">清除按钮图</button>
+              <span id="theme-btn-size-hint" class="hint"></span>
+            </div>
+
+            <div class="beautify-controls-grid">
+              <label class="field">
+                <span>或按钮图片外链 URL（https://...）</span>
+                <input id="theme-btn-url" type="text" placeholder="https://example.com/icon.png" />
+              </label>
+              <label class="field">
+                <span>按钮文字 / 悬停提示</span>
+                <input id="theme-btn-label" type="text" value="状态栏" placeholder="如：角色终端 / 状态" />
+              </label>
+              <label class="field">
+                <span>按钮图裁切方式</span>
+                <select id="theme-btn-fit">
+                  <option value="cover">铺满填充 (cover)</option>
+                  <option value="contain">完整留边·适透明图 (contain)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>按钮动效</span>
+                <select id="theme-btn-anim">
+                  <option value="pulse">光晕呼吸</option>
+                  <option value="float">轻柔漂浮</option>
+                  <option value="bounce">悬停弹跳</option>
+                  <option value="none">静止</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="toggle-bar compact-toggles">
+              <label class="check-pill">
+                <input id="theme-show-btn" type="checkbox" checked />
+                <span>显示呼出按钮</span>
+              </label>
+              <label class="check-pill">
+                <input id="theme-default-open" type="checkbox" checked />
+                <span>进楼默认展开面板（取消勾选=先只显示按钮，点了再展开）</span>
+              </label>
+              <label class="check-pill">
+                <input id="theme-btn-show-lbl" type="checkbox" />
+                <span>图片徽章底部叠显示文字</span>
+              </label>
+              <label class="check-pill">
+                <input id="theme-btn-draggable" type="checkbox" />
+                <span>悬浮按钮允许玩家自由拖动</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="beautify-section">
+            <h3>3. 自选面板背景图片（本地选图自动压缩 / 外链 / 复用卡封面）</h3>
             <div class="img-picker-actions">
               <input id="theme-bg-file" type="file" accept="image/*" class="hidden" />
               <button id="btn-theme-bg-upload" class="btn btn-primary btn-xs" type="button">📂 本地选背景图</button>
@@ -274,7 +378,7 @@
           </div>
 
           <div class="beautify-section">
-            <h3>3. 标题角标 / 角色头像图（可选）</h3>
+            <h3>4. 标题角标 / 角色头像图（可选）</h3>
             <div class="img-picker-actions">
               <input id="theme-avatar-file" type="file" accept="image/*" class="hidden" />
               <button id="btn-theme-avatar-upload" class="btn btn-secondary btn-xs" type="button">📂 本地选头像/徽章图</button>
@@ -298,7 +402,7 @@
           </div>
 
           <div class="beautify-section">
-            <h3>4. 配色、圆角与字体微调</h3>
+            <h3>5. 配色、圆角与字体微调</h3>
             <div class="color-grid">
               <label class="color-chip"><span>底色</span><input id="theme-panel-bg" type="color" value="#11141c" /></label>
               <label class="color-chip"><span>卡片底</span><input id="theme-card-bg" type="color" value="#181d29" /></label>
@@ -339,11 +443,12 @@
         <section class="panel beautify-preview-col">
           <div class="panel-head">
             <div>
-              <h2>✨ 状态栏所见即所得实时预览</h2>
-              <p class="panel-desc">这里看到的背景图、遮罩、头像、颜色与进度条会原样编译进角色卡！</p>
+              <h2>✨ 酒馆实机交互预览（可直接点击你的自定义按钮测试展开/收起）</h2>
+              <p class="panel-desc">模拟酒馆聊天楼层与窗口边界：按钮位置、8种形状、导入图片、弹窗/抽屉形态与配色所见即所得！</p>
             </div>
             <div class="canvas-actions">
-              <button id="btn-copy-themed-script" class="btn btn-secondary btn-xs" type="button">📋 复制楼底脚本</button>
+              <button id="btn-toggle-stage-panel" class="btn btn-xs" type="button">👁️ 切换面板展开/收起</button>
+              <button id="btn-copy-themed-script" class="btn btn-secondary btn-xs" type="button">📋 复制状态栏脚本</button>
               <button id="btn-copy-themed-html" class="btn btn-secondary btn-xs" type="button">📋 复制 iframe HTML</button>
               <button id="btn-beautify-compile" class="btn btn-primary btn-xs" type="button">🎴 直接编译成品卡</button>
             </div>

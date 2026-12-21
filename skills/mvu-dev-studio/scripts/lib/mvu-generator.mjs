@@ -125,6 +125,43 @@ export const FONT_FAMILIES = {
   mono: '"Cascadia Code", "Fira Code", Consolas, "PingFang SC", monospace',
 };
 
+export const PANEL_MODES = {
+  inline_bottom: { label: '楼底内嵌展开（咩卡经典）', desc: '嵌在每条 AI 回复正文下方，可点按钮折叠/展开' },
+  floating_popup: { label: '贴近按钮悬浮卡片', desc: '点击悬浮按钮在按钮附近弹出状态栏卡片' },
+  center_modal: { label: '屏幕居中弹窗（带遮罩）', desc: '点击按钮弹出居中大气面板，点击遮罩关闭' },
+  side_drawer: { label: '右侧滑出抽屉', desc: '点击按钮从屏幕右侧滑出全高状态栏抽屉' },
+};
+
+export const BUTTON_POSITIONS = {
+  inline_left: { label: '楼底居左', floating: false },
+  inline_center: { label: '楼底居中', floating: false },
+  inline_right: { label: '楼底居右', floating: false },
+  bottom_right: { label: '屏幕右下角（悬浮）', floating: true },
+  bottom_left: { label: '屏幕左下角（悬浮）', floating: true },
+  top_right: { label: '屏幕右上角（悬浮）', floating: true },
+  top_left: { label: '屏幕左上角（悬浮）', floating: true },
+  right_middle: { label: '屏幕右侧边（悬浮）', floating: true },
+  left_middle: { label: '屏幕左侧边（悬浮）', floating: true },
+};
+
+export const BUTTON_SHAPES = {
+  pill: { label: '胶囊横条', css: 'border-radius: 999px; padding: 0 14px;' },
+  circle: { label: '圆形徽章', css: 'border-radius: 50%; padding: 0;' },
+  rounded_square: { label: '圆角方形', css: 'border-radius: 14px; padding: 0;' },
+  sharp: { label: '利落直角', css: 'border-radius: 3px; padding: 0 12px;' },
+  diamond: { label: '菱形徽章', css: 'clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); border-radius: 0; padding: 0;' },
+  hexagon: { label: '六边形勋章', css: 'clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0% 50%); border-radius: 0; padding: 0;' },
+  shield: { label: '盾牌纹章', css: 'clip-path: polygon(50% 0%, 96% 16%, 96% 62%, 50% 100%, 4% 62%, 4% 16%); border-radius: 0; padding: 0;' },
+  free_image: { label: '透明异形纯图（无框）', css: 'background: transparent !important; border: none !important; box-shadow: none !important; border-radius: 0; padding: 0; overflow: visible;' },
+};
+
+export const BUTTON_ANIMS = {
+  none: { label: '静止（仅悬停微亮）' },
+  float: { label: '轻柔漂浮' },
+  pulse: { label: '光晕呼吸' },
+  bounce: { label: '悬停弹跳' },
+};
+
 function hexToRgba(hex, alpha = 1) {
   const s = String(hex || '').trim();
   const m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
@@ -179,6 +216,22 @@ export function normalizeTheme(themeIn) {
     avatarSize: Math.max(28, Math.min(84, Number(raw.avatarSize ?? 44))),
     headerSubtitle: String(raw.headerSubtitle || '').trim().slice(0, 60),
     customCss: String(raw.customCss || '').replace(/<\/style/gi, '').slice(0, 4000),
+    // Custom panel presentation & trigger button customization
+    panelMode: PANEL_MODES[raw.panelMode] ? raw.panelMode : 'inline_bottom',
+    panelDefaultOpen: raw.panelDefaultOpen !== undefined ? Boolean(raw.panelDefaultOpen) : (raw.panelMode ? raw.panelMode === 'inline_bottom' : true),
+    panelWidth: Math.max(280, Math.min(960, Number(raw.panelWidth ?? 560))),
+    showTriggerButton: raw.showTriggerButton !== false,
+    buttonPosition: BUTTON_POSITIONS[raw.buttonPosition] ? raw.buttonPosition : 'inline_right',
+    buttonOffsetX: Math.max(0, Math.min(260, Number(raw.buttonOffsetX ?? 20))),
+    buttonOffsetY: Math.max(0, Math.min(260, Number(raw.buttonOffsetY ?? 76))),
+    buttonShape: BUTTON_SHAPES[raw.buttonShape] ? raw.buttonShape : 'pill',
+    buttonSize: Math.max(32, Math.min(120, Number(raw.buttonSize ?? 52))),
+    buttonLabel: String(raw.buttonLabel ?? '状态栏').trim().slice(0, 24),
+    buttonImage: sanitizeImageSource(raw.buttonImage),
+    buttonImageFit: raw.buttonImageFit === 'contain' ? 'contain' : 'cover',
+    buttonShowLabelWithImage: Boolean(raw.buttonShowLabelWithImage),
+    buttonAnim: BUTTON_ANIMS[raw.buttonAnim] ? raw.buttonAnim : 'pulse',
+    buttonDraggable: Boolean(raw.buttonDraggable),
   };
 }
 
@@ -745,7 +798,93 @@ export function generateFormatEmphasisEntry() {
   ].join('\n');
 }
 
-// 6. Dynamic DOM Status Bar HTML (supports custom theme colors, wallpaper image, dim/blur, avatar & custom CSS)
+function buildButtonStyleCss(btnSelector, th, cardBgRgba) {
+  const shape = BUTTON_SHAPES[th.buttonShape] || BUTTON_SHAPES.pill;
+  const isWide = th.buttonShape === 'pill' || th.buttonShape === 'sharp';
+  const hasImg = Boolean(th.buttonImage);
+  const size = th.buttonSize;
+  const widthCss = isWide
+    ? `min-width: ${size}px; height: ${Math.max(32, Math.round(size * 0.72))}px;`
+    : `width: ${size}px; height: ${size}px;`;
+  const animCss =
+    th.buttonAnim === 'float'
+      ? `animation: mvuBtnFloat 2.8s ease-in-out infinite;`
+      : th.buttonAnim === 'pulse'
+        ? `animation: mvuBtnPulse 2.4s ease-in-out infinite;`
+        : '';
+  const hoverCss =
+    th.buttonAnim === 'bounce'
+      ? `transform: translateY(-3px) scale(1.06);`
+      : `transform: scale(1.05); filter: brightness(1.08);`;
+
+  return `
+@keyframes mvuBtnFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes mvuBtnPulse { 0%,100% { box-shadow: 0 4px 16px ${hexToRgba(th.accent, 0.35)}; } 50% { box-shadow: 0 4px 26px ${hexToRgba(th.accent, 0.75)}; } }
+${btnSelector} {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  ${widthCss}
+  background: ${hasImg && !isWide ? 'transparent' : cardBgRgba};
+  color: ${th.textColor};
+  border: 1.5px solid ${th.accent};
+  box-shadow: 0 4px 16px rgba(0,0,0,0.38);
+  cursor: pointer;
+  user-select: none;
+  font-family: ${FONT_FAMILIES[th.fontPreset] || FONT_FAMILIES.sans};
+  font-size: 12.5px;
+  font-weight: 700;
+  overflow: hidden;
+  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+  ${shape.css}
+  ${animCss}
+}
+${btnSelector}:hover { ${hoverCss} }
+${btnSelector} .mvu-btn-img {
+  width: ${isWide ? `${Math.max(22, Math.round(size * 0.52))}px` : '100%'};
+  height: ${isWide ? `${Math.max(22, Math.round(size * 0.52))}px` : '100%'};
+  object-fit: ${th.buttonShape === 'free_image' ? 'contain' : th.buttonImageFit};
+  border-radius: ${isWide ? '6px' : '0'};
+  display: block;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+${btnSelector} .mvu-btn-lbl {
+  white-space: nowrap;
+  pointer-events: none;
+  ${hasImg && !isWide ? `position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); font-size: 10px; padding: 1px 6px; border-radius: 999px; background: ${hexToRgba(th.panelBg, 0.85)}; color: ${th.textColor};` : ''}
+}`;
+}
+
+function buildFloatingPosCss(th) {
+  const x = th.buttonOffsetX;
+  const y = th.buttonOffsetY;
+  switch (th.buttonPosition) {
+    case 'bottom_left':
+      return `left: ${x}px; bottom: ${y}px;`;
+    case 'top_right':
+      return `right: ${x}px; top: ${y}px;`;
+    case 'top_left':
+      return `left: ${x}px; top: ${y}px;`;
+    case 'right_middle':
+      return `right: ${x}px; top: 50%; transform: translateY(-50%);`;
+    case 'left_middle':
+      return `left: ${x}px; top: 50%; transform: translateY(-50%);`;
+    case 'bottom_right':
+    default:
+      return `right: ${x}px; bottom: ${y}px;`;
+  }
+}
+
+function buildInlineAlignCss(pos) {
+  if (pos === 'inline_left' || pos === 'bottom_left' || pos === 'top_left' || pos === 'left_middle') return 'flex-start';
+  if (pos === 'inline_center') return 'center';
+  return 'flex-end';
+}
+
+// 6. Dynamic DOM Status Bar HTML (supports custom theme, wallpaper/avatar, and custom trigger button)
 export function generateStatusBarHtml(blueprint) {
   const bp = normalizeBlueprint(blueprint);
   const th = bp.theme;
@@ -755,6 +894,11 @@ export function generateStatusBarHtml(blueprint) {
   const dimOverlayRgba = hexToRgba(th.panelBg, th.bgDim / 100);
   const safeTitle = bp.meta.projectName.replace(/[<>&]/g, '');
   const safeSubtitle = (th.headerSubtitle || '').replace(/[<>&]/g, '');
+  const safeBtnLabel = (th.buttonLabel || '状态栏').replace(/[<>&]/g, '');
+  const showBtn = th.showTriggerButton || !th.panelDefaultOpen;
+  const isWideBtn = th.buttonShape === 'pill' || th.buttonShape === 'sharp';
+  const showLabelInside = !th.buttonImage || isWideBtn || th.buttonShowLabelWithImage;
+  const justify = buildInlineAlignCss(th.buttonPosition);
 
   const renderSpec = bp.blocks
     .filter((b) => b.showInStatusBar !== false)
@@ -798,6 +942,15 @@ export function generateStatusBarHtml(blueprint) {
     ? `<img class="mvu-avatar" src=${JSON.stringify(th.avatarImage)} alt="" />`
     : '';
 
+  const btnInnerHtml = [
+    th.buttonImage ? `<img class="mvu-btn-img" src=${JSON.stringify(th.buttonImage)} alt="" />` : '',
+    showLabelInside ? `<span class="mvu-btn-lbl">${safeBtnLabel}</span>` : '',
+  ].join('');
+
+  const triggerBarHtml = showBtn
+    ? `<div class="mvu-trigger-bar"><button type="button" id="mvu-toggle-btn" class="mvu-trigger-btn" title="${safeBtnLabel}">${btnInnerHtml}</button></div>`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -823,6 +976,12 @@ export function generateStatusBarHtml(blueprint) {
     font-family: ${fontFamily};
     font-size: 13px;
   }
+  .mvu-trigger-bar {
+    display: flex;
+    justify-content: ${justify};
+    margin-bottom: 8px;
+  }
+  ${buildButtonStyleCss('.mvu-trigger-btn', th, cardBgRgba)}
   .mvu-panel {
     position: relative;
     overflow: hidden;
@@ -830,8 +989,11 @@ export function generateStatusBarHtml(blueprint) {
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 12px;
+    max-width: ${th.panelMode === 'inline_bottom' ? '100%' : `${th.panelWidth}px`};
+    margin: ${th.panelMode === 'center_modal' ? '0 auto' : '0'};
     box-shadow: 0 8px 24px rgba(0,0,0,0.32);
-  }${bgLayerCss}
+  }
+  .mvu-panel[hidden] { display: none; }${bgLayerCss}
   .mvu-inner { position: relative; z-index: 2; }
   .mvu-head {
     display: flex;
@@ -879,7 +1041,8 @@ export function generateStatusBarHtml(blueprint) {
 ${th.customCss ? `  /* 作者自定义美化 CSS */\n${th.customCss}\n` : ''}</style>
 </head>
 <body>
-<div class="mvu-panel">
+${triggerBarHtml}
+<div class="mvu-panel" id="mvu-panel-shell"${th.panelDefaultOpen ? '' : ' hidden'}>
   <div class="mvu-inner">
     <div class="mvu-head">
       <div class="mvu-head-left">
@@ -897,6 +1060,13 @@ ${th.customCss ? `  /* 作者自定义美化 CSS */\n${th.customCss}\n` : ''}</s
 <script>
 (function () {
   const SPEC = ${JSON.stringify(renderSpec)};
+  const toggleBtn = document.getElementById('mvu-toggle-btn');
+  const panelShell = document.getElementById('mvu-panel-shell');
+  if (toggleBtn && panelShell) {
+    toggleBtn.addEventListener('click', () => {
+      panelShell.hidden = !panelShell.hidden;
+    });
+  }
 
   function readStatData() {
     try {
@@ -1028,7 +1198,7 @@ ${th.customCss ? `  /* 作者自定义美化 CSS */\n${th.customCss}\n` : ''}</s
 </html>`;
 }
 
-// 6b. Miemie Floor-Mounted Status Bar Character Script (supports full custom theme & wallpaper/avatar images)
+// 6b. Status Bar Character Script (supports BOTH floor-inline & floating/modal/drawer + custom image trigger button)
 export function generateFloorStatusScript(blueprint) {
   const bp = normalizeBlueprint(blueprint);
   const th = bp.theme;
@@ -1036,6 +1206,11 @@ export function generateFloorStatusScript(blueprint) {
   const cardBgRgba = hexToRgba(th.cardBg, th.cardOpacity / 100);
   const panelBgRgba = hexToRgba(th.panelBg, th.bgImage ? 0.88 : 0.94);
   const dimOverlayRgba = hexToRgba(th.panelBg, th.bgDim / 100);
+  const isFloatingMode = Boolean(BUTTON_POSITIONS[th.buttonPosition]?.floating) || th.panelMode !== 'inline_bottom';
+  const effectivePanelMode = isFloatingMode && th.panelMode === 'inline_bottom' ? 'floating_popup' : th.panelMode;
+  const isWideBtn = th.buttonShape === 'pill' || th.buttonShape === 'sharp';
+  const showLabelInside = !th.buttonImage || isWideBtn || th.buttonShowLabelWithImage;
+  const inlineJustify = buildInlineAlignCss(th.buttonPosition);
 
   const renderSpec = bp.blocks
     .filter((b) => b.showInStatusBar !== false)
@@ -1053,19 +1228,43 @@ export function generateFloorStatusScript(blueprint) {
 
   const safeTitle = bp.meta.projectName.replace(/[<>&`]/g, '');
   const safeSub = (th.headerSubtitle || '').replace(/[<>&`]/g, '');
+  const safeBtnLabel = (th.buttonLabel || '状态栏').replace(/[<>&`]/g, '');
   const hostClass = 'mvu-miemie-status-host';
+  const floatRootId = 'mvu-miemie-float-root';
   const styleId = 'mvu-miemie-status-style';
   const bgCss = th.bgImage
-    ? `.${hostClass} .ms-box::before { content: ""; position: absolute; inset: -${th.bgBlur * 2}px; background-image: url(${safeCssUrlLiteral(th.bgImage)}); background-size: ${th.bgFit}; background-position: ${th.bgPosition}; background-repeat: no-repeat; filter: blur(${th.bgBlur}px); z-index: 0; pointer-events: none; }\n.${hostClass} .ms-box::after { content: ""; position: absolute; inset: 0; background: ${dimOverlayRgba}; z-index: 1; pointer-events: none; }\n`
+    ? `.${hostClass} .ms-box::before, #${floatRootId} .ms-box::before { content: ""; position: absolute; inset: -${th.bgBlur * 2}px; background-image: url(${safeCssUrlLiteral(th.bgImage)}); background-size: ${th.bgFit}; background-position: ${th.bgPosition}; background-repeat: no-repeat; filter: blur(${th.bgBlur}px); z-index: 0; pointer-events: none; }\n.${hostClass} .ms-box::after, #${floatRootId} .ms-box::after { content: ""; position: absolute; inset: 0; background: ${dimOverlayRgba}; z-index: 1; pointer-events: none; }\n`
     : '';
   const escapedCustomCss = (th.customCss || '').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 
+  const floatingOverlayCss = `
+#${floatRootId} { position: fixed; inset: 0; pointer-events: none; z-index: 99980; font-family: ${fontFamily}; font-size: 12.5px; color: ${th.textColor}; }
+#${floatRootId} .ms-float-trigger { position: fixed; pointer-events: auto; z-index: 99985; ${buildFloatingPosCss(th)} }
+#${floatRootId} .ms-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.48); backdrop-filter: blur(3px); pointer-events: auto; z-index: 99982; }
+#${floatRootId} .ms-backdrop[hidden] { display: none; }
+#${floatRootId} .ms-panel-wrap { position: fixed; pointer-events: auto; z-index: 99986; max-height: calc(100vh - 36px); overflow-y: auto; }
+#${floatRootId} .ms-panel-wrap[hidden] { display: none; }
+#${floatRootId} .ms-panel-wrap.mode-floating_popup { width: min(${th.panelWidth}px, calc(100vw - 28px)); ${buildFloatingPosCss(th)} margin-bottom: ${th.buttonSize + 14}px; }
+#${floatRootId} .ms-panel-wrap.mode-center_modal { width: min(${th.panelWidth}px, calc(100vw - 32px)); left: 50%; top: 50%; transform: translate(-50%, -50%); }
+#${floatRootId} .ms-panel-wrap.mode-side_drawer { width: min(${th.panelWidth}px, 92vw); top: 0; right: 0; bottom: 0; max-height: 100vh; }
+#${floatRootId} .ms-panel-wrap.mode-side_drawer .ms-box { min-height: 100%; border-radius: ${th.radius}px 0 0 ${th.radius}px; }
+`;
+
   return `// 酒馆助手 -> 角色脚本 -> 名称：变量状态栏
-// 咩卡专项适配 + 自定义图片美化版：直接挂到每条 AI 回复正文底部（.mes_text），随楼层滚动；
-// 自动跳过 0 楼开场白与含 <opening> / OPENING_FLOW 标记楼层；-1 与空串显示「待确定」，空列表自动隐藏；不用 iframe 不卡顿。
+// 自定义面板形态（${PANEL_MODES[effectivePanelMode]?.label || effectivePanelMode}）+ 自定义图片按钮版（${BUTTON_SHAPES[th.buttonShape]?.label || th.buttonShape}）
+// 兼容咩卡约定：楼底模式跳过 0 楼与 <opening> 开场；-1 与空串显示「待确定」，空列表自动隐藏。
 
 const HOST_CLASS = '${hostClass}';
+const FLOAT_ROOT_ID = '${floatRootId}';
 const STYLE_ID = '${styleId}';
+const IS_FLOATING = ${isFloatingMode ? 'true' : 'false'};
+const PANEL_MODE = ${jsStr(effectivePanelMode)};
+const PANEL_DEFAULT_OPEN = ${th.panelDefaultOpen ? 'true' : 'false'};
+const SHOW_TRIGGER_BTN = ${th.showTriggerButton ? 'true' : 'false'};
+const BTN_DRAGGABLE = ${th.buttonDraggable ? 'true' : 'false'};
+const BTN_LABEL = ${jsStr(safeBtnLabel)};
+const BTN_IMAGE = ${jsStr(th.buttonImage || '')};
+const BTN_SHOW_LABEL = ${showLabelInside ? 'true' : 'false'};
 const CARD_TITLE = ${jsStr(safeTitle)};
 const CARD_SUBTITLE = ${jsStr(safeSub)};
 const AVATAR_IMG = ${jsStr(th.avatarImage || '')};
@@ -1073,28 +1272,31 @@ const SPEC = ${JSON.stringify(renderSpec)};
 
 const STYLE_CSS = \`
 .${hostClass} { margin-top: 10px; font-family: ${fontFamily}; font-size: 12.5px; color: ${th.textColor}; }
-.${hostClass} .ms-box { position: relative; overflow: hidden; background: ${panelBgRgba}; border: 1px solid ${th.borderColor}; border-radius: ${th.radius}px; padding: 11px 13px; box-shadow: 0 6px 20px rgba(0,0,0,0.32); }
-${bgCss}.${hostClass} .ms-inner { position: relative; z-index: 2; }
-.${hostClass} .ms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 7px; margin-bottom: 9px; border-bottom: 1px solid ${th.borderColor}; cursor: pointer; user-select: none; }
-.${hostClass} .ms-head-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.${hostClass} .ms-avatar { width: ${th.avatarSize}px; height: ${th.avatarSize}px; border-radius: ${Math.min(12, Math.max(6, Math.round(th.radius * 0.8)))}px; object-fit: cover; border: 1.5px solid ${th.accent}; box-shadow: 0 2px 8px rgba(0,0,0,0.35); flex-shrink: 0; }
-.${hostClass} .ms-title { font-weight: 700; font-size: 13.5px; color: ${th.textColor}; }
-.${hostClass} .ms-sub { font-size: 11px; color: ${th.mutedColor}; margin-top: 1px; }
-.${hostClass} .ms-badge { font-size: 11px; color: ${th.accent}; border: 1px solid ${th.borderColor}; background: ${cardBgRgba}; padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
-.${hostClass} .ms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
-.${hostClass} .ms-card { background: ${cardBgRgba}; border: 1px solid ${th.borderColor}; border-radius: ${Math.max(4, th.radius - 2)}px; padding: 8px 9px; backdrop-filter: blur(8px); }
-.${hostClass} .ms-card-t { font-weight: 700; color: ${th.accent}; font-size: 12px; margin-bottom: 5px; }
-.${hostClass} .ms-row { display: flex; justify-content: space-between; gap: 8px; padding: 2.5px 0; border-bottom: 1px dashed ${th.borderColor}; }
-.${hostClass} .ms-row:last-child { border-bottom: none; }
-.${hostClass} .ms-k { color: ${th.mutedColor}; flex-shrink: 0; }
-.${hostClass} .ms-v { color: ${th.textColor}; text-align: right; word-break: break-word; }
-.${hostClass} .ms-bar-w { margin: 4px 0; }
-.${hostClass} .ms-bar-t { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 2px; }
-.${hostClass} .ms-bar { height: 6.5px; border-radius: 999px; background: rgba(128,128,128,0.22); overflow: hidden; }
-.${hostClass} .ms-bar-f { height: 100%; border-radius: 999px; background: linear-gradient(90deg, ${th.accent}, ${th.accent2}); }
-.${hostClass} .ms-rec { background: rgba(128,128,128,0.08); border: 1px solid ${th.borderColor}; border-radius: ${Math.max(4, th.radius - 4)}px; padding: 5px 7px; margin-top: 5px; }
-.${hostClass} .ms-rec-t { font-weight: 600; color: ${th.textColor}; margin-bottom: 3px; font-size: 12px; }
-${escapedCustomCss}\`;
+.${hostClass} .ms-trigger-row { display: flex; justify-content: ${inlineJustify}; margin-bottom: 7px; }
+${buildButtonStyleCss(`.${hostClass} .ms-trigger-btn, #${floatRootId} .ms-trigger-btn`, th, cardBgRgba)}
+.${hostClass} .ms-box, #${floatRootId} .ms-box { position: relative; overflow: hidden; background: ${panelBgRgba}; border: 1px solid ${th.borderColor}; border-radius: ${th.radius}px; padding: 11px 13px; box-shadow: 0 8px 26px rgba(0,0,0,0.42); }
+.${hostClass} .ms-box[hidden] { display: none; }
+${bgCss}.${hostClass} .ms-inner, #${floatRootId} .ms-inner { position: relative; z-index: 2; }
+.${hostClass} .ms-head, #${floatRootId} .ms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 7px; margin-bottom: 9px; border-bottom: 1px solid ${th.borderColor}; cursor: pointer; user-select: none; }
+.${hostClass} .ms-head-l, #${floatRootId} .ms-head-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.${hostClass} .ms-avatar, #${floatRootId} .ms-avatar { width: ${th.avatarSize}px; height: ${th.avatarSize}px; border-radius: ${Math.min(12, Math.max(6, Math.round(th.radius * 0.8)))}px; object-fit: cover; border: 1.5px solid ${th.accent}; box-shadow: 0 2px 8px rgba(0,0,0,0.35); flex-shrink: 0; }
+.${hostClass} .ms-title, #${floatRootId} .ms-title { font-weight: 700; font-size: 13.5px; color: ${th.textColor}; }
+.${hostClass} .ms-sub, #${floatRootId} .ms-sub { font-size: 11px; color: ${th.mutedColor}; margin-top: 1px; }
+.${hostClass} .ms-badge, #${floatRootId} .ms-badge { font-size: 11px; color: ${th.accent}; border: 1px solid ${th.borderColor}; background: ${cardBgRgba}; padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
+.${hostClass} .ms-grid, #${floatRootId} .ms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.${hostClass} .ms-card, #${floatRootId} .ms-card { background: ${cardBgRgba}; border: 1px solid ${th.borderColor}; border-radius: ${Math.max(4, th.radius - 2)}px; padding: 8px 9px; backdrop-filter: blur(8px); }
+.${hostClass} .ms-card-t, #${floatRootId} .ms-card-t { font-weight: 700; color: ${th.accent}; font-size: 12px; margin-bottom: 5px; }
+.${hostClass} .ms-row, #${floatRootId} .ms-row { display: flex; justify-content: space-between; gap: 8px; padding: 2.5px 0; border-bottom: 1px dashed ${th.borderColor}; }
+.${hostClass} .ms-row:last-child, #${floatRootId} .ms-row:last-child { border-bottom: none; }
+.${hostClass} .ms-k, #${floatRootId} .ms-k { color: ${th.mutedColor}; flex-shrink: 0; }
+.${hostClass} .ms-v, #${floatRootId} .ms-v { color: ${th.textColor}; text-align: right; word-break: break-word; }
+.${hostClass} .ms-bar-w, #${floatRootId} .ms-bar-w { margin: 4px 0; }
+.${hostClass} .ms-bar-t, #${floatRootId} .ms-bar-t { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 2px; }
+.${hostClass} .ms-bar, #${floatRootId} .ms-bar { height: 6.5px; border-radius: 999px; background: rgba(128,128,128,0.22); overflow: hidden; }
+.${hostClass} .ms-bar-f, #${floatRootId} .ms-bar-f { height: 100%; border-radius: 999px; background: linear-gradient(90deg, ${th.accent}, ${th.accent2}); }
+.${hostClass} .ms-rec, #${floatRootId} .ms-rec { background: rgba(128,128,128,0.08); border: 1px solid ${th.borderColor}; border-radius: ${Math.max(4, th.radius - 4)}px; padding: 5px 7px; margin-top: 5px; }
+.${hostClass} .ms-rec-t, #${floatRootId} .ms-rec-t { font-weight: 600; color: ${th.textColor}; margin-bottom: 3px; font-size: 12px; }
+${floatingOverlayCss}${escapedCustomCss}\`;
 
 function doc() { try { return window.parent.document; } catch { return document; } }
 function ensureStyle() {
@@ -1110,7 +1312,6 @@ function ensureStyle() {
 function textBox(id) { try { return doc().querySelector('#chat > .mes[mesid="' + id + '"] .mes_text'); } catch { return null; } }
 function chatMessage(id) { try { const list = getChatMessages(id); return list && list[0] ? list[0] : null; } catch { return null; } }
 
-// 只挂 AI 回复；跳过 0 楼开场白及咩卡 <opening> / OPENING_FLOW 开场楼层
 function shouldMount(id) {
   const m = chatMessage(id);
   if (!m || m.role !== 'assistant') return false;
@@ -1120,8 +1321,9 @@ function shouldMount(id) {
 }
 
 function readStat(id) {
-  try { const m = Mvu.getMvuData({ type: 'message', message_id: id }); if (m && m.stat_data) return m.stat_data; } catch {}
-  try { const v = getVariables({ type: 'message', message_id: id }); if (v && v.stat_data) return v.stat_data; } catch {}
+  const msgId = id === undefined ? -1 : id;
+  try { const m = Mvu.getMvuData({ type: 'message', message_id: msgId }); if (m && m.stat_data) return m.stat_data; } catch {}
+  try { const v = getVariables({ type: 'message', message_id: msgId }); if (v && v.stat_data) return v.stat_data; } catch {}
   return {};
 }
 
@@ -1140,6 +1342,24 @@ function mk(d, tag, cls, txt) {
   return el;
 }
 
+function buildTriggerButton(d, onClick) {
+  const btn = mk(d, 'button', 'ms-trigger-btn');
+  btn.type = 'button';
+  btn.title = BTN_LABEL;
+  if (BTN_IMAGE) {
+    const img = d.createElement('img');
+    img.className = 'mvu-btn-img';
+    img.src = BTN_IMAGE;
+    img.alt = BTN_LABEL;
+    btn.appendChild(img);
+  }
+  if (BTN_SHOW_LABEL) {
+    btn.appendChild(mk(d, 'span', 'mvu-btn-lbl', BTN_LABEL));
+  }
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
 function renderNode(d, parent, spec, val) {
   const v = unwrap(val);
   if (spec.kind === 'group') {
@@ -1153,7 +1373,7 @@ function renderNode(d, parent, spec, val) {
   if (spec.kind === 'record' || spec.kind === 'preaudit') {
     const rec = v && typeof v === 'object' ? v : {};
     const keys = Object.keys(rec);
-    if (keys.length === 0) return; // 空集合自动隐藏，保持界面清爽
+    if (keys.length === 0) return;
     const box = mk(d, 'div', 'ms-rec');
     box.appendChild(mk(d, 'div', 'ms-rec-t', spec.name + ' (' + keys.length + ')'));
     for (const k of keys) {
@@ -1194,47 +1414,7 @@ function renderNode(d, parent, spec, val) {
   parent.appendChild(row);
 }
 
-function renderHost(host, id) {
-  const d = doc();
-  const stat = readStat(id);
-  const ready = stat && typeof stat === 'object' && Object.keys(stat).length > 0;
-  host.hidden = !ready;
-  if (!ready) return;
-
-  const grid = host.querySelector('.ms-grid');
-  if (!grid) return;
-  grid.textContent = '';
-
-  for (const topSpec of SPEC) {
-    const val = stat[topSpec.key];
-    if ((topSpec.kind === 'record' || topSpec.kind === 'preaudit') && (!val || Object.keys(val).length === 0)) continue;
-    const card = mk(d, 'div', 'ms-card');
-    card.appendChild(mk(d, 'div', 'ms-card-t', topSpec.name));
-    if (topSpec.kind === 'group') {
-      const obj = val && typeof val === 'object' ? val : {};
-      for (const c of topSpec.children || []) renderNode(d, card, c, obj[c.key]);
-    } else {
-      renderNode(d, card, topSpec, val);
-    }
-    grid.appendChild(card);
-  }
-}
-
-function hostOf(id) { try { return doc().querySelector('.' + HOST_CLASS + '[data-message-id="' + id + '"]'); } catch { return null; } }
-
-function mount(id) {
-  id = Number(id);
-  ensureStyle();
-  const box = textBox(id);
-  if (!box) return;
-  const old = hostOf(id);
-  if (!shouldMount(id)) { if (old) old.remove(); return; }
-  if (old && old.parentNode === box && box.lastElementChild === old) { renderHost(old, id); return; }
-  if (old) old.remove();
-
-  const d = doc();
-  const host = mk(d, 'div', HOST_CLASS);
-  host.setAttribute('data-message-id', String(id));
+function buildPanelBox(d, badgeText, onHeadClick) {
   const panel = mk(d, 'div', 'ms-box');
   const inner = mk(d, 'div', 'ms-inner');
   const head = mk(d, 'div', 'ms-head');
@@ -1251,24 +1431,151 @@ function mount(id) {
   if (CARD_SUBTITLE) titleWrap.appendChild(mk(d, 'div', 'ms-sub', CARD_SUBTITLE));
   headL.appendChild(titleWrap);
   head.appendChild(headL);
-  head.appendChild(mk(d, 'span', 'ms-badge', '点击折叠/展开'));
+  head.appendChild(mk(d, 'span', 'ms-badge', badgeText));
   const grid = mk(d, 'div', 'ms-grid');
-  head.addEventListener('click', () => { grid.hidden = !grid.hidden; });
+  head.addEventListener('click', () => onHeadClick(grid));
   inner.appendChild(head);
   inner.appendChild(grid);
   panel.appendChild(inner);
+  return { panel, grid };
+}
+
+function fillGrid(d, grid, stat) {
+  grid.textContent = '';
+  for (const topSpec of SPEC) {
+    const val = stat[topSpec.key];
+    if ((topSpec.kind === 'record' || topSpec.kind === 'preaudit') && (!val || Object.keys(val).length === 0)) continue;
+    const card = mk(d, 'div', 'ms-card');
+    card.appendChild(mk(d, 'div', 'ms-card-t', topSpec.name));
+    if (topSpec.kind === 'group') {
+      const obj = val && typeof val === 'object' ? val : {};
+      for (const c of topSpec.children || []) renderNode(d, card, c, obj[c.key]);
+    } else {
+      renderNode(d, card, topSpec, val);
+    }
+    grid.appendChild(card);
+  }
+}
+
+// ---- Mode A: Floating / Modal / Drawer ----
+function mountFloating() {
+  ensureStyle();
+  const d = doc();
+  let root = d.getElementById(FLOAT_ROOT_ID);
+  if (!root) {
+    root = mk(d, 'div');
+    root.id = FLOAT_ROOT_ID;
+
+    const backdrop = mk(d, 'div', 'ms-backdrop');
+    backdrop.hidden = true;
+
+    const wrap = mk(d, 'div', 'ms-panel-wrap mode-' + PANEL_MODE);
+    wrap.hidden = !PANEL_DEFAULT_OPEN;
+    const setOpen = (open) => {
+      wrap.hidden = !open;
+      backdrop.hidden = !(open && (PANEL_MODE === 'center_modal' || PANEL_MODE === 'side_drawer'));
+    };
+    backdrop.addEventListener('click', () => setOpen(false));
+
+    const { panel } = buildPanelBox(d, '✕ 收起', () => setOpen(false));
+    wrap.appendChild(panel);
+
+    let dragged = false;
+    const trig = buildTriggerButton(d, () => {
+      if (dragged) { dragged = false; return; }
+      setOpen(wrap.hidden);
+    });
+    trig.classList.add('ms-float-trigger');
+
+    if (BTN_DRAGGABLE) {
+      let down = false, sx = 0, sy = 0, ol = 0, ot = 0;
+      trig.addEventListener('mousedown', (ev) => {
+        down = true; dragged = false;
+        const r = trig.getBoundingClientRect();
+        sx = ev.clientX; sy = ev.clientY; ol = r.left; ot = r.top;
+      });
+      d.addEventListener('mousemove', (ev) => {
+        if (!down) return;
+        if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) dragged = true;
+        if (!dragged) return;
+        trig.style.left = Math.max(6, Math.min(d.defaultView.innerWidth - trig.offsetWidth - 6, ol + ev.clientX - sx)) + 'px';
+        trig.style.top = Math.max(6, Math.min(d.defaultView.innerHeight - trig.offsetHeight - 6, ot + ev.clientY - sy)) + 'px';
+        trig.style.right = 'auto';
+        trig.style.bottom = 'auto';
+        trig.style.transform = 'none';
+      });
+      d.addEventListener('mouseup', () => { down = false; });
+    }
+
+    root.appendChild(backdrop);
+    root.appendChild(wrap);
+    root.appendChild(trig);
+    d.body.appendChild(root);
+    setOpen(PANEL_DEFAULT_OPEN);
+  }
+  refreshFloating();
+}
+
+function refreshFloating() {
+  const d = doc();
+  const root = d.getElementById(FLOAT_ROOT_ID);
+  if (!root) return;
+  const stat = readStat(-1);
+  const ready = stat && typeof stat === 'object' && Object.keys(stat).length > 0;
+  root.hidden = !ready;
+  if (!ready) return;
+  const grid = root.querySelector('.ms-grid');
+  if (grid) fillGrid(d, grid, stat);
+}
+
+// ---- Mode B: Inline Floor Bottom (Miemie Classic) ----
+function hostOf(id) { try { return doc().querySelector('.' + HOST_CLASS + '[data-message-id="' + id + '"]'); } catch { return null; } }
+
+function renderHost(host, id) {
+  const d = doc();
+  const stat = readStat(id);
+  const ready = stat && typeof stat === 'object' && Object.keys(stat).length > 0;
+  host.hidden = !ready;
+  if (!ready) return;
+  const grid = host.querySelector('.ms-grid');
+  if (grid) fillGrid(d, grid, stat);
+}
+
+function mount(id) {
+  if (IS_FLOATING) { mountFloating(); return; }
+  id = Number(id);
+  ensureStyle();
+  const box = textBox(id);
+  if (!box) return;
+  const old = hostOf(id);
+  if (!shouldMount(id)) { if (old) old.remove(); return; }
+  if (old && old.parentNode === box && box.lastElementChild === old) { renderHost(old, id); return; }
+  if (old) old.remove();
+
+  const d = doc();
+  const host = mk(d, 'div', HOST_CLASS);
+  host.setAttribute('data-message-id', String(id));
+  const { panel } = buildPanelBox(d, '点击折叠/展开', (grid) => { grid.hidden = !grid.hidden; });
+  if (SHOW_TRIGGER_BTN || !PANEL_DEFAULT_OPEN) {
+    panel.hidden = !PANEL_DEFAULT_OPEN;
+    const row = mk(d, 'div', 'ms-trigger-row');
+    row.appendChild(buildTriggerButton(d, () => { panel.hidden = !panel.hidden; }));
+    host.appendChild(row);
+  }
   host.appendChild(panel);
   box.appendChild(host);
   renderHost(host, id);
 }
 
 function mountAll() {
+  if (IS_FLOATING) { mountFloating(); return; }
   let last = -1;
   try { last = getLastMessageId(); } catch {}
   for (let i = 0; i <= last; i++) mount(i);
 }
 
 function refreshAll() {
+  if (IS_FLOATING) { refreshFloating(); return; }
   doc().querySelectorAll('.' + HOST_CLASS).forEach((h) => {
     const id = Number(h.getAttribute('data-message-id'));
     if (Number.isFinite(id)) renderHost(h, id);
@@ -1290,7 +1597,12 @@ $(async () => {
 });
 
 $(window).on('pagehide', () => {
-  try { doc().querySelectorAll('.' + HOST_CLASS).forEach((h) => h.remove()); } catch {}
+  try {
+    const d = doc();
+    d.querySelectorAll('.' + HOST_CLASS).forEach((h) => h.remove());
+    const fr = d.getElementById(FLOAT_ROOT_ID);
+    if (fr) fr.remove();
+  } catch {}
 });`;
 }
 

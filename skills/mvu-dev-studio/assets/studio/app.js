@@ -1,6 +1,9 @@
 import {
   BLOCK_KINDS,
+  BUTTON_POSITIONS,
+  BUTTON_SHAPES,
   FONT_FAMILIES,
+  PANEL_MODES,
   PRESET_BLUEPRINTS,
   THEME_PRESETS,
   collectFlatLeaves,
@@ -806,7 +809,7 @@ function hexToRgbaBrowser(hex, alpha = 1) {
   return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(2)})`;
 }
 
-function compressImageToDataUrl(source, { maxWidth = 920, maxHeight = 640, quality = 0.82 } = {}) {
+function compressImageToDataUrl(source, { maxWidth = 920, maxHeight = 640, quality = 0.82, preserveAlpha = false } = {}) {
   return new Promise((resolve, reject) => {
     const loadImg = (src) => {
       const img = new Image();
@@ -819,10 +822,12 @@ function compressImageToDataUrl(source, { maxWidth = 920, maxHeight = 640, quali
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
+        // WebP preserves alpha with tiny size; fallback to PNG when alpha must be kept, otherwise JPEG
         let out = canvas.toDataURL('image/webp', quality);
         if (!out.startsWith('data:image/webp')) {
-          out = canvas.toDataURL('image/jpeg', quality);
+          out = preserveAlpha ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', quality);
         }
         resolve(out);
       };
@@ -1037,25 +1042,228 @@ function renderThemePresets() {
       <span>${escapeHtml(p.label.split('（')[0])}</span>
     `;
     btn.addEventListener('click', () => {
-      const keepBg = state.blueprint.theme?.bgImage || '';
-      const keepAvatar = state.blueprint.theme?.avatarImage || '';
-      const keepSub = state.blueprint.theme?.headerSubtitle || '';
-      const keepCustomCss = state.blueprint.theme?.customCss || '';
+      const prev = state.blueprint.theme || {};
       state.blueprint.theme = normalizeTheme({
+        ...prev,
         ...p,
         preset: key,
-        bgImage: keepBg,
-        avatarImage: keepAvatar,
-        headerSubtitle: keepSub,
-        customCss: keepCustomCss,
       });
       syncThemeInputsFromState();
       renderThemePresets();
+      renderButtonShapePicker();
       refreshLiveOnly();
       showToast(`已切换美化风格：${p.label.split('（')[0]}`);
     });
     wrap.appendChild(btn);
   }
+}
+
+const SHAPE_GLYPHS = {
+  pill: 'width:32px;height:16px;border-radius:999px;',
+  circle: 'border-radius:50%;',
+  rounded_square: 'border-radius:6px;',
+  sharp: 'width:30px;height:16px;border-radius:2px;',
+  diamond: 'clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);',
+  hexagon: 'clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0% 50%);',
+  shield: 'clip-path:polygon(50% 0%,96% 16%,96% 62%,50% 100%,4% 62%,4% 16%);',
+  free_image: 'border-radius:6px;background:repeating-conic-gradient(#475569 0% 25%, #1e293b 0% 50%) 50% / 8px 8px;border:1px dashed #60a5fa;',
+};
+
+let stagePanelOpenOverride = null;
+
+function renderButtonShapePicker() {
+  const wrap = document.getElementById('btn-shape-grid');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const activeShape = state.blueprint.theme?.buttonShape || 'pill';
+  for (const [key, info] of Object.entries(BUTTON_SHAPES)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'shape-btn' + (key === activeShape ? ' active' : '');
+    btn.dataset.btnShape = key;
+    btn.innerHTML = `<span class="shape-glyph" style="${SHAPE_GLYPHS[key] || ''}"></span><span>${escapeHtml(info.label.replace('（无框）', ''))}</span>`;
+    btn.addEventListener('click', () => {
+      state.blueprint.theme.buttonShape = key;
+      if (key === 'free_image') {
+        state.blueprint.theme.buttonImageFit = 'contain';
+      }
+      syncThemeInputsFromState();
+      renderButtonShapePicker();
+      refreshLiveOnly();
+      showToast(`已切换按钮形状：${info.label}`);
+    });
+    wrap.appendChild(btn);
+  }
+}
+
+function buildSimTriggerButton(th, onClick) {
+  const cardBgRgba = hexToRgbaBrowser(th.cardBg, th.cardOpacity / 100);
+  const shapeInfo = BUTTON_SHAPES[th.buttonShape] || BUTTON_SHAPES.pill;
+  const isWide = th.buttonShape === 'pill' || th.buttonShape === 'sharp';
+  const hasImg = Boolean(th.buttonImage);
+  const showLabel = !hasImg || isWide || th.buttonShowLabelWithImage;
+  const size = th.buttonSize;
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'sim-trigger-btn';
+  btn.title = `${th.buttonLabel || '状态栏'}（点击测试展开/收起）`;
+  btn.style.cssText = [
+    'position:relative',
+    'display:inline-flex',
+    'align-items:center',
+    'justify-content:center',
+    'gap:7px',
+    isWide ? `min-width:${size}px;height:${Math.max(32, Math.round(size * 0.72))}px` : `width:${size}px;height:${size}px`,
+    `background:${hasImg && !isWide ? 'transparent' : cardBgRgba}`,
+    `color:${th.textColor}`,
+    `border:1.5px solid ${th.accent}`,
+    'box-shadow:0 4px 16px rgba(0,0,0,0.4)',
+    'cursor:pointer',
+    'font-size:12px',
+    'font-weight:700',
+    'overflow:hidden',
+    shapeInfo.css,
+    th.buttonAnim === 'float' ? 'animation:simBtnFloat 2.8s ease-in-out infinite' : '',
+    th.buttonAnim === 'pulse' ? 'animation:simBtnPulse 2.4s ease-in-out infinite' : '',
+  ]
+    .filter(Boolean)
+    .join(';');
+
+  if (hasImg) {
+    const img = document.createElement('img');
+    img.src = th.buttonImage;
+    img.alt = th.buttonLabel || '';
+    img.style.width = isWide ? `${Math.max(22, Math.round(size * 0.52))}px` : '100%';
+    img.style.height = isWide ? `${Math.max(22, Math.round(size * 0.52))}px` : '100%';
+    img.style.objectFit = th.buttonShape === 'free_image' ? 'contain' : th.buttonImageFit;
+    img.style.borderRadius = isWide ? '6px' : '0';
+    img.style.display = 'block';
+    img.style.pointerEvents = 'none';
+    btn.appendChild(img);
+  }
+  if (showLabel) {
+    const lbl = document.createElement('span');
+    lbl.textContent = th.buttonLabel || '状态栏';
+    lbl.style.whiteSpace = 'nowrap';
+    lbl.style.pointerEvents = 'none';
+    if (hasImg && !isWide) {
+      lbl.style.position = 'absolute';
+      lbl.style.bottom = '2px';
+      lbl.style.left = '50%';
+      lbl.style.transform = 'translateX(-50%)';
+      lbl.style.fontSize = '10px';
+      lbl.style.padding = '1px 6px';
+      lbl.style.borderRadius = '999px';
+      lbl.style.background = hexToRgbaBrowser(th.panelBg, 0.85);
+      lbl.style.color = th.textColor;
+    }
+    btn.appendChild(lbl);
+  }
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function renderBeautifyStage() {
+  const stage = document.getElementById('beautify-live-stage');
+  if (!stage || !state.artifacts) return;
+  const bp = state.artifacts.blueprint;
+  const th = normalizeTheme(bp.theme);
+  const isFloating = Boolean(BUTTON_POSITIONS[th.buttonPosition]?.floating) || th.panelMode !== 'inline_bottom';
+  const effectiveMode = isFloating && th.panelMode === 'inline_bottom' ? 'floating_popup' : th.panelMode;
+  const isOpen = stagePanelOpenOverride !== null ? stagePanelOpenOverride : th.panelDefaultOpen;
+
+  stage.innerHTML = '';
+  const shell = document.createElement('div');
+  shell.className = 'mock-chat-shell';
+
+  // Simulated AI message
+  const msg = document.createElement('div');
+  msg.className = 'mock-chat-msg';
+  msg.innerHTML = `<div class="mock-chat-author">🎭 ${escapeHtml(bp.meta.projectName)} · 模拟 AI 回复楼层</div><div>微风吹过广场，远处的钟声回荡在夜色之中……（点击你的自定义按钮即可实时体验面板展开与收起！）</div>`;
+  shell.appendChild(msg);
+
+  const toggleOpen = () => {
+    stagePanelOpenOverride = !isOpen;
+    renderBeautifyStage();
+  };
+
+  if (!isFloating) {
+    // Inline bottom floor mode
+    if (th.showTriggerButton || !th.panelDefaultOpen) {
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.justifyContent =
+        th.buttonPosition === 'inline_left' ? 'flex-start' : th.buttonPosition === 'inline_center' ? 'center' : 'flex-end';
+      row.appendChild(buildSimTriggerButton(th, toggleOpen));
+      shell.appendChild(row);
+    }
+    if (isOpen) {
+      const wrap = document.createElement('div');
+      wrap.className = 'mock-panel-wrap';
+      renderStatusSimulation(wrap, bp);
+      shell.appendChild(wrap);
+    }
+  } else {
+    // Floating / Modal / Drawer mode inside simulated tavern screen
+    const scaledX = Math.min(80, Math.round(th.buttonOffsetX * 0.65));
+    const scaledY = Math.min(80, Math.round(th.buttonOffsetY * 0.45));
+
+    if (isOpen && (effectiveMode === 'center_modal' || effectiveMode === 'side_drawer')) {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'mock-backdrop';
+      backdrop.addEventListener('click', toggleOpen);
+      shell.appendChild(backdrop);
+    }
+
+    if (isOpen) {
+      const wrap = document.createElement('div');
+      wrap.className = `mock-panel-wrap mode-${effectiveMode}`;
+      if (effectiveMode === 'floating_popup') {
+        if (th.buttonPosition.includes('left')) wrap.style.left = '12px';
+        else wrap.style.right = '12px';
+        if (th.buttonPosition.includes('top')) wrap.style.top = `${scaledY + th.buttonSize + 10}px`;
+        else wrap.style.bottom = `${scaledY + th.buttonSize + 10}px`;
+      }
+      renderStatusSimulation(wrap, bp);
+      shell.appendChild(wrap);
+    }
+
+    const trig = buildSimTriggerButton(th, toggleOpen);
+    trig.style.position = 'absolute';
+    trig.style.zIndex = '15';
+    switch (th.buttonPosition) {
+      case 'bottom_left':
+        trig.style.left = `${scaledX}px`;
+        trig.style.bottom = `${scaledY}px`;
+        break;
+      case 'top_right':
+        trig.style.right = `${scaledX}px`;
+        trig.style.top = `${scaledY}px`;
+        break;
+      case 'top_left':
+        trig.style.left = `${scaledX}px`;
+        trig.style.top = `${scaledY}px`;
+        break;
+      case 'right_middle':
+        trig.style.right = `${scaledX}px`;
+        trig.style.top = '50%';
+        trig.style.transform = 'translateY(-50%)';
+        break;
+      case 'left_middle':
+        trig.style.left = `${scaledX}px`;
+        trig.style.top = '50%';
+        trig.style.transform = 'translateY(-50%)';
+        break;
+      default:
+        trig.style.right = `${scaledX}px`;
+        trig.style.bottom = `${scaledY}px`;
+        break;
+    }
+    shell.appendChild(trig);
+  }
+
+  stage.appendChild(shell);
 }
 
 function syncThemeInputsFromState() {
@@ -1065,10 +1273,41 @@ function syncThemeInputsFromState() {
     const el = document.getElementById(id);
     if (el) el.value = v;
   };
+  const setChk = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = Boolean(v);
+  };
   const setTxt = (id, v) => {
     const el = document.getElementById(id);
     if (el) el.textContent = v;
   };
+  setVal('theme-panel-mode', th.panelMode);
+  setVal('theme-btn-position', th.buttonPosition);
+  setVal('theme-btn-ox', th.buttonOffsetX);
+  setTxt('val-btn-ox', `${th.buttonOffsetX}px`);
+  setVal('theme-btn-oy', th.buttonOffsetY);
+  setTxt('val-btn-oy', `${th.buttonOffsetY}px`);
+  setVal('theme-panel-width', th.panelWidth);
+  setTxt('val-panel-width', `${th.panelWidth}px`);
+  setVal('theme-btn-size', th.buttonSize);
+  setTxt('val-btn-size', `${th.buttonSize}px`);
+  setVal('theme-btn-url', th.buttonImage.startsWith('data:') ? '' : th.buttonImage);
+  setTxt(
+    'theme-btn-size-hint',
+    th.buttonImage
+      ? th.buttonImage.startsWith('data:')
+        ? `已嵌入按钮图片（约 ${Math.round((th.buttonImage.length * 0.75) / 1024)} KB）`
+        : '已设置按钮外链图片'
+      : '未选图片（使用主题样式按钮）',
+  );
+  setVal('theme-btn-label', th.buttonLabel);
+  setVal('theme-btn-fit', th.buttonImageFit);
+  setVal('theme-btn-anim', th.buttonAnim);
+  setChk('theme-show-btn', th.showTriggerButton);
+  setChk('theme-default-open', th.panelDefaultOpen);
+  setChk('theme-btn-show-lbl', th.buttonShowLabelWithImage);
+  setChk('theme-btn-draggable', th.buttonDraggable);
+
   setVal('theme-bg-url', th.bgImage.startsWith('data:') ? '' : th.bgImage);
   setTxt(
     'theme-bg-size-hint',
@@ -1103,12 +1342,6 @@ function syncThemeInputsFromState() {
   setVal('theme-custom-css', th.customCss);
 }
 
-function renderBeautifyStage() {
-  const stage = document.getElementById('beautify-live-stage');
-  if (!stage || !state.artifacts) return;
-  renderStatusSimulation(stage, state.artifacts.blueprint);
-}
-
 async function applyImportedCoverAs(targetField) {
   if (!state.importedCardId) {
     showToast('请先在顶部导入一张 PNG 角色卡，才能一键复用它的封面图！');
@@ -1117,17 +1350,26 @@ async function applyImportedCoverAs(targetField) {
   try {
     const res = await apiFetch(`/api/cards/cover?cardId=${encodeURIComponent(state.importedCardId)}`);
     const opts =
-      targetField === 'avatarImage'
-        ? { maxWidth: 220, maxHeight: 220, quality: 0.85 }
+      targetField === 'avatarImage' || targetField === 'buttonImage'
+        ? { maxWidth: 256, maxHeight: 256, quality: 0.86, preserveAlpha: true }
         : { maxWidth: 920, maxHeight: 640, quality: 0.8 };
     const compressed = await compressImageToDataUrl(res.dataUrl, opts);
     state.blueprint.theme[targetField] = compressed;
     if (targetField === 'bgImage' && state.blueprint.theme.bgPosition === 'center') {
-      state.blueprint.theme.bgPosition = 'top'; // keep character face visible by default
+      state.blueprint.theme.bgPosition = 'top';
+    }
+    if (targetField === 'buttonImage' && (state.blueprint.theme.buttonShape === 'pill' || state.blueprint.theme.buttonShape === 'sharp')) {
+      state.blueprint.theme.buttonShape = 'circle';
     }
     syncThemeInputsFromState();
+    renderButtonShapePicker();
     refreshLiveOnly();
-    showToast(targetField === 'avatarImage' ? '已复用当前角色卡封面作为标题头像！' : '已将当前角色卡封面压缩设为状态栏背景图！');
+    const msgMap = {
+      avatarImage: '已复用当前角色卡封面作为标题头像！',
+      buttonImage: '已复用当前角色卡封面作为呼出按钮图片！',
+      bgImage: '已将当前角色卡封面压缩设为状态栏背景图！',
+    };
+    showToast(msgMap[targetField] || '已应用封面图！');
   } catch (err) {
     showToast('读取封面失败：' + err.message);
   }
@@ -1447,6 +1689,7 @@ function applyImportedCardResponse(res) {
   syncMetaInputsFromState();
   syncThemeInputsFromState();
   renderThemePresets();
+  renderButtonShapePicker();
   renderImportedCardBanner();
   refreshAll();
   const extra = res.summary?.isMiemieCard
@@ -1689,6 +1932,8 @@ function bindGlobalEvents() {
     syncMetaInputsFromState();
     syncThemeInputsFromState();
     renderThemePresets();
+    renderButtonShapePicker();
+    stagePanelOpenOverride = null;
     refreshAll();
     showToast(`已载入模板：${preset.label}`);
   });
@@ -1698,7 +1943,7 @@ function bindGlobalEvents() {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener(evt, (e) => {
-      const val = transform(e.target.value);
+      const val = el.type === 'checkbox' ? Boolean(e.target.checked) : transform(e.target.value);
       state.blueprint.theme[key] = val;
       if (labelId) {
         const lbl = document.getElementById(labelId);
@@ -1707,6 +1952,86 @@ function bindGlobalEvents() {
       refreshLiveOnly();
     });
   };
+  document.getElementById('theme-panel-mode')?.addEventListener('change', (e) => {
+    const mode = e.target.value;
+    state.blueprint.theme.panelMode = mode;
+    if (mode !== 'inline_bottom' && !BUTTON_POSITIONS[state.blueprint.theme.buttonPosition]?.floating) {
+      state.blueprint.theme.buttonPosition = 'bottom_right';
+    }
+    stagePanelOpenOverride = null;
+    syncThemeInputsFromState();
+    refreshLiveOnly();
+  });
+  document.getElementById('theme-btn-position')?.addEventListener('change', (e) => {
+    const pos = e.target.value;
+    state.blueprint.theme.buttonPosition = pos;
+    if (BUTTON_POSITIONS[pos]?.floating && state.blueprint.theme.panelMode === 'inline_bottom') {
+      state.blueprint.theme.panelMode = 'floating_popup';
+    }
+    stagePanelOpenOverride = null;
+    syncThemeInputsFromState();
+    refreshLiveOnly();
+  });
+  bindTheme('theme-btn-ox', 'buttonOffsetX', Number, 'input', 'val-btn-ox', 'px');
+  bindTheme('theme-btn-oy', 'buttonOffsetY', Number, 'input', 'val-btn-oy', 'px');
+  bindTheme('theme-panel-width', 'panelWidth', Number, 'input', 'val-panel-width', 'px');
+  bindTheme('theme-btn-size', 'buttonSize', Number, 'input', 'val-btn-size', 'px');
+  bindTheme('theme-btn-label', 'buttonLabel');
+  bindTheme('theme-btn-fit', 'buttonImageFit', (v) => v, 'change');
+  bindTheme('theme-btn-anim', 'buttonAnim', (v) => v, 'change');
+  bindTheme('theme-show-btn', 'showTriggerButton', Boolean, 'change');
+  document.getElementById('theme-default-open')?.addEventListener('change', (e) => {
+    state.blueprint.theme.panelDefaultOpen = Boolean(e.target.checked);
+    stagePanelOpenOverride = null;
+    refreshLiveOnly();
+  });
+  bindTheme('theme-btn-show-lbl', 'buttonShowLabelWithImage', Boolean, 'change');
+  bindTheme('theme-btn-draggable', 'buttonDraggable', Boolean, 'change');
+
+  document.getElementById('theme-btn-url')?.addEventListener('change', (e) => {
+    state.blueprint.theme.buttonImage = e.target.value.trim();
+    if (state.blueprint.theme.buttonImage && (state.blueprint.theme.buttonShape === 'pill' || state.blueprint.theme.buttonShape === 'sharp')) {
+      state.blueprint.theme.buttonShape = 'circle';
+    }
+    syncThemeInputsFromState();
+    renderButtonShapePicker();
+    refreshLiveOnly();
+  });
+  document.getElementById('btn-theme-btn-upload')?.addEventListener('click', () => {
+    document.getElementById('theme-btn-file').click();
+  });
+  document.getElementById('theme-btn-file')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file, { maxWidth: 256, maxHeight: 256, quality: 0.88, preserveAlpha: true });
+      state.blueprint.theme.buttonImage = dataUrl;
+      if (state.blueprint.theme.buttonShape === 'pill' || state.blueprint.theme.buttonShape === 'sharp') {
+        state.blueprint.theme.buttonShape = 'free_image';
+        state.blueprint.theme.buttonImageFit = 'contain';
+      }
+      syncThemeInputsFromState();
+      renderButtonShapePicker();
+      refreshLiveOnly();
+      showToast(`已导入按钮图片（保留透明底，约 ${Math.round((dataUrl.length * 0.75) / 1024)} KB）`);
+    } catch (err) {
+      showToast('处理按钮图片失败：' + err.message);
+    }
+    e.target.value = '';
+  });
+  document.getElementById('btn-theme-btn-cover')?.addEventListener('click', () => applyImportedCoverAs('buttonImage'));
+  document.getElementById('btn-theme-btn-clear')?.addEventListener('click', () => {
+    state.blueprint.theme.buttonImage = '';
+    syncThemeInputsFromState();
+    refreshLiveOnly();
+    showToast('已清除按钮图片');
+  });
+  document.getElementById('btn-toggle-stage-panel')?.addEventListener('click', () => {
+    const cur = stagePanelOpenOverride !== null ? stagePanelOpenOverride : state.blueprint.theme.panelDefaultOpen;
+    stagePanelOpenOverride = !cur;
+    renderBeautifyStage();
+  });
+
   bindTheme('theme-bg-dim', 'bgDim', Number, 'input', 'val-bg-dim', '%');
   bindTheme('theme-bg-blur', 'bgBlur', Number, 'input', 'val-bg-blur', 'px');
   bindTheme('theme-bg-fit', 'bgFit', (v) => v, 'change');
@@ -1787,10 +2112,12 @@ function bindGlobalEvents() {
   });
   document.getElementById('btn-reset-theme')?.addEventListener('click', () => {
     state.blueprint.theme = normalizeTheme({ preset: 'cyber_night' });
+    stagePanelOpenOverride = null;
     syncThemeInputsFromState();
     renderThemePresets();
+    renderButtonShapePicker();
     refreshLiveOnly();
-    showToast('已重置为默认暗黑风格');
+    showToast('已重置为默认暗黑风格与默认按钮');
   });
   document.getElementById('btn-copy-themed-script')?.addEventListener('click', () => {
     copyText(state.artifacts.floorStatusScriptJs || '', '已复制带自定义图片美化的楼底状态栏脚本！');
@@ -1965,6 +2292,7 @@ renderPalette();
 syncMetaInputsFromState();
 syncThemeInputsFromState();
 renderThemePresets();
+renderButtonShapePicker();
 bindGlobalEvents();
 renderSymptomForm();
 renderImportedCardBanner();

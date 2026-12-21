@@ -351,8 +351,65 @@ test('custom theme & image beautifier injects wallpaper, dim/blur, avatar and cu
   // Unsafe javascript: image URLs must be stripped by sanitizer
   const badBp = normalizeBlueprint({
     ...PRESET_BLUEPRINTS.rpg.blueprint,
-    theme: { bgImage: 'javascript:alert(1)', avatarImage: 'data:text/html;base64,PHNjcmlwdD4=' },
+    theme: {
+      bgImage: 'javascript:alert(1)',
+      avatarImage: 'data:text/html;base64,PHNjcmlwdD4=',
+      buttonImage: 'javascript:evil()',
+    },
   });
   assert.equal(badBp.theme.bgImage, '');
   assert.equal(badBp.theme.avatarImage, '');
+  assert.equal(badBp.theme.buttonImage, '');
+});
+
+test('custom panel presentation modes and button position/shape/image generate accurate floating/modal/drawer scripts & HTML', () => {
+  const iconPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+  // Case 1: Center modal + floating top-left hexagon image button + draggable + initially closed
+  const modalBp = normalizeBlueprint({
+    ...PRESET_BLUEPRINTS.miemie.blueprint,
+    theme: {
+      panelMode: 'center_modal',
+      panelDefaultOpen: false,
+      panelWidth: 640,
+      buttonPosition: 'top_left',
+      buttonOffsetX: 28,
+      buttonOffsetY: 90,
+      buttonShape: 'hexagon',
+      buttonSize: 64,
+      buttonLabel: '魔晄终端',
+      buttonImage: iconPng,
+      buttonAnim: 'float',
+      buttonDraggable: true,
+    },
+  });
+  const modalArt = generateAllArtifacts(modalBp);
+  assert.match(modalArt.floorStatusScriptJs, /const IS_FLOATING = true;/);
+  assert.match(modalArt.floorStatusScriptJs, /const PANEL_MODE = "center_modal";/);
+  assert.match(modalArt.floorStatusScriptJs, /const PANEL_DEFAULT_OPEN = false;/);
+  assert.match(modalArt.floorStatusScriptJs, /const BTN_DRAGGABLE = true;/);
+  assert.match(modalArt.floorStatusScriptJs, /left: 28px; top: 90px;/);
+  assert.match(modalArt.floorStatusScriptJs, /polygon\(25% 4%/);
+  assert.match(modalArt.floorStatusScriptJs, /const BTN_IMAGE = "data:image\/png;base64,/);
+
+  // Case 2: Inline floor bottom + centered free_image transparent PNG button
+  const inlineBp = normalizeBlueprint({
+    ...PRESET_BLUEPRINTS.rpg.blueprint,
+    theme: {
+      panelMode: 'inline_bottom',
+      panelDefaultOpen: false,
+      showTriggerButton: true,
+      buttonPosition: 'inline_center',
+      buttonShape: 'free_image',
+      buttonSize: 72,
+      buttonImage: 'https://example.com/crest.png',
+    },
+  });
+  const inlineArt = generateAllArtifacts(inlineBp);
+  assert.match(inlineArt.floorStatusScriptJs, /const IS_FLOATING = false;/);
+  assert.match(inlineArt.floorStatusScriptJs, /justify-content: center;/);
+  assert.match(inlineArt.floorStatusScriptJs, /background: transparent !important;/);
+  assert.match(inlineArt.statusBarHtml, /id="mvu-toggle-btn"/);
+  assert.match(inlineArt.statusBarHtml, /https:\/\/example\.com\/crest\.png/);
+  assert.match(inlineArt.statusBarHtml, /id="mvu-panel-shell" hidden/);
 });

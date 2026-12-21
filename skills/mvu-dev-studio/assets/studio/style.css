@@ -39,15 +39,15 @@ code, pre {
   display: none !important;
 }
 
-/* Topbar */
+/* Topbar (Unified Slim Single-Row Header) */
 .topbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 18px;
-  background: rgba(19, 25, 38, 0.92);
+  gap: 10px;
+  padding: 8px 14px;
+  background: rgba(15, 20, 31, 0.96);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
@@ -58,24 +58,41 @@ code, pre {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .brand-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
-  font-size: 20px;
+  font-size: 16px;
   background: linear-gradient(135deg, #2563eb, #7c3aed);
-  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35);
+  box-shadow: 0 3px 10px rgba(59, 130, 246, 0.35);
 }
 
 .brand h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.title-input {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 4px 8px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  width: 148px;
+  outline: none;
+}
+
+.title-input:focus {
+  border-color: var(--primary);
 }
 
 .subtitle {
@@ -88,7 +105,62 @@ code, pre {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.slim-select {
+  background: #0e1420;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 4px 8px;
+  color: var(--text);
+  font-size: 12px;
+  max-width: 220px;
+}
+
+.fold-card {
+  border-radius: 9px;
+  background: #0e1420;
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.fold-card.sub-fold {
+  background: rgba(255, 255, 255, 0.02);
+  margin-bottom: 0;
+}
+
+.fold-card > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #bfdbfe;
+  user-select: none;
+  list-style: none;
+}
+
+.fold-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold-card > summary::before {
+  content: "▸ ";
+  color: var(--primary);
+}
+
+.fold-card[open] > summary::before {
+  content: "▾ ";
+}
+
+.design-pane,
+.tool-pane {
+  display: none;
+}
+
+.design-pane.active,
+.tool-pane.active {
+  display: block;
 }
 
 .inline-field {
@@ -271,42 +343,41 @@ code, pre {
   color: #e9d5ff;
 }
 
-/* Nav Tabs */
+/* Nav Tabs (Integrated Pill Tabs inside Topbar) */
 .nav-tabs {
   display: flex;
-  gap: 8px;
-  padding: 10px 18px 0;
-  border-bottom: 1px solid var(--border);
-  background: rgba(15, 20, 31, 0.72);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
   overflow-x: auto;
 }
 
 .nav-tab {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
+  gap: 5px;
+  padding: 5px 11px;
   border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 10px 10px 0 0;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .nav-tab:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .nav-tab.active {
   color: #fff;
-  background: var(--surface);
-  border-color: var(--border);
-  box-shadow: inset 0 2px 0 var(--primary);
+  background: rgba(59, 130, 246, 0.24);
+  border-color: rgba(96, 165, 250, 0.5);
 }
 
 .tab-step {
@@ -1174,6 +1245,45 @@ code, pre {
   background-position: center;
   pointer-events: none;
   z-index: 0;
+}
+
+.cp-edges-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.cp-edges-svg .cp-edge-hit {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.cp-canvas-stage.is-connect-mode .cp-canvas-item {
+  cursor: crosshair !important;
+}
+
+.cp-canvas-item.connect-source {
+  outline: 2.5px dashed #f5c542;
+  box-shadow: 0 0 18px rgba(245, 197, 66, 0.6);
+}
+
+.cp-canvas-item.is-locked {
+  opacity: 0.42 !important;
+  filter: grayscale(0.75);
+  cursor: not-allowed !important;
+}
+
+.cp-canvas-item.is-locked::after {
+  content: "🔒";
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 11px;
+  z-index: 6;
 }
 
 .cp-canvas-item {

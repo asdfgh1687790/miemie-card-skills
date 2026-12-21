@@ -31,6 +31,112 @@ export const INTERACTION_MODES = {
   toggle_bool: { label: '点击切换布尔开关（是/否）' },
 };
 
+export const EDGE_STYLES = {
+  straight: { label: '直线' },
+  curve: { label: '柔和曲线' },
+  elbow: { label: '折线阶梯' },
+};
+
+export const EDGE_UNLOCK_OPS = {
+  always: { label: '始终点亮（纯装饰连接线）' },
+  gte: { label: '起点数值 >= 指定值时解锁点亮' },
+  eq: { label: '起点文本/选项等于指定值时点亮' },
+  truthy: { label: '起点非空 / 已激活(>0 或 true)时点亮' },
+};
+
+export function normalizeEdge(e = {}) {
+  return {
+    id: String(e?.id || uid('edge')),
+    from: String(e?.from || '').trim(),
+    to: String(e?.to || '').trim(),
+    style: EDGE_STYLES[e?.style] ? e.style : 'curve',
+    color: String(e?.color || '#c89b3c').slice(0, 40),
+    inactiveColor: String(e?.inactiveColor || 'rgba(148,163,184,0.34)').slice(0, 40),
+    width: Math.round(clampNum(e?.width, 1, 8, 2.5) * 10) / 10,
+    dashed: Boolean(e?.dashed),
+    arrow: e?.arrow !== false,
+    label: String(e?.label || '').slice(0, 24),
+    unlockOp: EDGE_UNLOCK_OPS[e?.unlockOp] ? e.unlockOp : 'always',
+    unlockValue: String(e?.unlockValue ?? '1').slice(0, 40),
+    lockTarget: e?.lockTarget !== false, // if unlockOp !== 'always', lock downstream node until satisfied
+  };
+}
+
+export function buildSvgEdgePath(fromW, toW, style = 'curve') {
+  const x1 = Number(fromW.x) + Number(fromW.w) / 2;
+  const y1 = Number(fromW.y) + Number(fromW.h) / 2;
+  const x2 = Number(toW.x) + Number(toW.w) / 2;
+  const y2 = Number(toW.y) + Number(toW.h) / 2;
+  if (style === 'straight') {
+    return `M ${x1} ${y1} L ${x2} ${y2}`;
+  }
+  if (style === 'elbow') {
+    const dy = Math.abs(y2 - y1);
+    const dx = Math.abs(x2 - x1);
+    if (dy >= dx) {
+      const my = (y1 + y2) / 2;
+      return `M ${x1} ${y1} L ${x1} ${my} L ${x2} ${my} L ${x2} ${y2}`;
+    }
+    const mx = (x1 + x2) / 2;
+    return `M ${x1} ${y1} L ${mx} ${y1} L ${mx} ${y2} L ${x2} ${y2}`;
+  }
+  // Smooth bezier curve (vertical if mostly vertical, else horizontal)
+  const dy = Math.abs(y2 - y1);
+  const dx = Math.abs(x2 - x1);
+  if (dy >= dx) {
+    const cy = (y1 + y2) / 2;
+    return `M ${x1} ${y1} C ${x1} ${cy}, ${x2} ${cy}, ${x2} ${y2}`;
+  }
+  const cx = (x1 + x2) / 2;
+  return `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
+}
+
+export function evaluateEdgeActive(edge, widgetMap, getVal) {
+  if (!edge || edge.unlockOp === 'always') return true;
+  const src = widgetMap.get(edge.from);
+  if (!src || !src.bindPath) return true;
+  const val = getVal(src.bindPath);
+  if (edge.unlockOp === 'gte') {
+    const num = Number(val);
+    const req = Number(edge.unlockValue);
+    return Number.isFinite(num) && num !== -1 && num >= (Number.isFinite(req) ? req : 1);
+  }
+  if (edge.unlockOp === 'eq') {
+    return String(val ?? '') === String(edge.unlockValue ?? '');
+  }
+  // truthy
+  if (typeof val === 'number') return val > 0;
+  if (typeof val === 'boolean') return val;
+  const s = String(val ?? '').trim();
+  return Boolean(s && s !== '0' && s !== '空槽' && s !== '未解锁' && s !== '待确定');
+}
+
+export function createBranchTreeSnippet(prefixName = '天赋') {
+  const rId = uid('t_root');
+  const lId = uid('t_l1');
+  const mId = uid('t_m1');
+  const kId = uid('t_r1');
+  const llId = uid('t_l2');
+  const lrId = uid('t_r2');
+  const widgets = [
+    normalizeWidget({ id: rId, type: 'slot', label: `${prefixName}核心`, x: 43, y: 8, w: 14, h: 19, shape: 'hexagon', borderColor: '#f5c542', action: { mode: 'delta', deltaValue: 1, toastText: '核心节点升级！' } }),
+    normalizeWidget({ id: lId, type: 'slot', label: '左分支Ⅰ', x: 16, y: 39, w: 14, h: 19, shape: 'circle', borderColor: '#60a5fa', action: { mode: 'delta', deltaValue: 1 } }),
+    normalizeWidget({ id: mId, type: 'slot', label: '中分支Ⅰ', x: 43, y: 39, w: 14, h: 19, shape: 'circle', borderColor: '#c89b3c', action: { mode: 'delta', deltaValue: 1 } }),
+    normalizeWidget({ id: kId, type: 'slot', label: '右分支Ⅰ', x: 70, y: 39, w: 14, h: 19, shape: 'circle', borderColor: '#0ac8b9', action: { mode: 'delta', deltaValue: 1 } }),
+    normalizeWidget({ id: llId, type: 'slot', label: '终极技·破军', x: 26, y: 72, w: 16, h: 20, shape: 'diamond', borderColor: '#f43f5e', action: { mode: 'delta', deltaValue: 1 } }),
+    normalizeWidget({ id: lrId, type: 'slot', label: '终极技·圣盾', x: 58, y: 72, w: 16, h: 20, shape: 'shield', borderColor: '#34d399', action: { mode: 'delta', deltaValue: 1 } }),
+  ];
+  const edges = [
+    normalizeEdge({ from: rId, to: lId, style: 'curve', color: '#60a5fa', unlockOp: 'gte', unlockValue: '1' }),
+    normalizeEdge({ from: rId, to: mId, style: 'straight', color: '#f5c542', unlockOp: 'gte', unlockValue: '1' }),
+    normalizeEdge({ from: rId, to: kId, style: 'curve', color: '#0ac8b9', unlockOp: 'gte', unlockValue: '1' }),
+    normalizeEdge({ from: lId, to: llId, style: 'curve', color: '#f43f5e', unlockOp: 'gte', unlockValue: '1' }),
+    normalizeEdge({ from: mId, to: llId, style: 'curve', color: '#f43f5e', unlockOp: 'gte', unlockValue: '1', dashed: true }),
+    normalizeEdge({ from: kId, to: lrId, style: 'curve', color: '#34d399', unlockOp: 'gte', unlockValue: '1' }),
+  ];
+  return { widgets, edges };
+}
+
 function uid(prefix = 'w') {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -113,6 +219,11 @@ export function normalizeWidget(w = {}) {
 }
 
 export function normalizePage(p = {}, idx = 0) {
+  const widgets = Array.isArray(p?.widgets) ? p.widgets.map(normalizeWidget) : [];
+  const validIds = new Set(widgets.map((w) => w.id));
+  const edges = Array.isArray(p?.edges)
+    ? p.edges.map(normalizeEdge).filter((e) => e.from && e.to && e.from !== e.to && validIds.has(e.from) && validIds.has(e.to))
+    : [];
   return {
     id: String(p?.id || uid('page')),
     name: String(p?.name || `页面 ${idx + 1}`).trim().slice(0, 24) || `页面 ${idx + 1}`,
@@ -121,7 +232,8 @@ export function normalizePage(p = {}, idx = 0) {
     bgColor: String(p?.bgColor || '').slice(0, 40),
     bgDim: Math.round(clampNum(p?.bgDim, 0, 92, 48)),
     bgBlur: Math.round(clampNum(p?.bgBlur, 0, 20, 1)),
-    widgets: Array.isArray(p?.widgets) ? p.widgets.map(normalizeWidget) : [],
+    widgets,
+    edges,
   };
 }
 
@@ -397,6 +509,14 @@ export const CUSTOM_PANEL_TEMPLATES = {
             { id: 'lr_w_sh2', type: 'slot', label: '灵活碎片', x: 55, y: 67, w: 39, h: 11, shape: 'rounded', bindPath: '符文页.灵活碎片', borderColor: '#c89b3c', action: { mode: 'cycle_options', options: ['+9适应之力', '+2%移速', '+65生命值'] } },
             { id: 'lr_w_sh3', type: 'slot', label: '防御碎片', x: 55, y: 80, w: 39, h: 11, shape: 'rounded', bindPath: '符文页.防御碎片', borderColor: '#c89b3c', action: { mode: 'cycle_options', options: ['+65生命值', '+10%韧性', '+10~180成长生命'] } },
           ],
+          edges: [
+            { id: 'le_r1', from: 'lr_w_t1', to: 'lr_w_key', style: 'straight', color: '#f5c542', width: 3, arrow: false, unlockOp: 'always' },
+            { id: 'le_r2', from: 'lr_w_key', to: 'lr_w_p1', style: 'curve', color: '#c89b3c', width: 2.2, arrow: false, unlockOp: 'always' },
+            { id: 'le_r3', from: 'lr_w_key', to: 'lr_w_p2', style: 'straight', color: '#c89b3c', width: 2.2, arrow: false, unlockOp: 'always' },
+            { id: 'le_r4', from: 'lr_w_key', to: 'lr_w_p3', style: 'curve', color: '#c89b3c', width: 2.2, arrow: false, unlockOp: 'always' },
+            { id: 'le_r5', from: 'lr_w_t2', to: 'lr_w_s1', style: 'curve', color: '#0ac8b9', width: 2.2, arrow: false, unlockOp: 'always' },
+            { id: 'le_r6', from: 'lr_w_t2', to: 'lr_w_s2', style: 'curve', color: '#0ac8b9', width: 2.2, arrow: false, unlockOp: 'always' },
+          ],
         },
         {
           id: 'p_lol_equip',
@@ -450,6 +570,74 @@ export const CUSTOM_PANEL_TEMPLATES = {
             { id: 'ls_wd', type: 'slot', label: 'D 召唤师', x: 87, y: 36, w: 8, h: 18, shape: 'square', bindPath: '技能配置.召唤师D', borderColor: '#ef4444', action: { mode: 'pick_modal', options: ['引燃', '传送', '虚弱', '治疗', '惩戒', '疾跑'] } },
             { id: 'ls_wf', type: 'slot', label: 'F 召唤师', x: 87, y: 56, w: 8, h: 18, shape: 'square', bindPath: '技能配置.召唤师F', borderColor: '#eab308', action: { mode: 'pick_modal', options: ['闪现', '疾跑', '净化', '屏障'] } },
             { id: 'ls_note', type: 'text', label: '说明', staticText: '点 ▲+1 自动升级技能并扣除可用技能点；点 D/F 槽可自由更换召唤师技能', x: 6, y: 79, w: 88, h: 11, fontSize: 11, bgColor: 'rgba(10,200,185,0.12)', borderColor: 'rgba(10,200,185,0.35)' },
+          ],
+        },
+      ],
+    }),
+  },
+
+  talent_tree: {
+    label: '🌳 技能天赋分支树（前置解锁 + 发光连线）',
+    desc: '经典 RPG/仙侠/科技三层分支树：先点亮上游节点才会自动点亮金色连线并解锁下游终极分支！',
+    recommendedTheme: {
+      preset: 'gilded_fantasy',
+      panelBg: '#0b1020',
+      cardBg: '#131b30',
+      accent: '#f5c542',
+      accent2: '#38bdf8',
+      headerSubtitle: '点击节点升级解锁下游分支 · 未满足前置自动锁定',
+    },
+    recommendedBlocks: [
+      {
+        id: 'tt_res',
+        kind: 'group',
+        name: '天赋资源',
+        children: [
+          { id: 'tt_pts', kind: 'number', name: '可用天赋点', defaultValue: 5, min: 0, max: 99, integer: true, rule: '升级或任务获得，点亮天赋扣1' },
+        ],
+      },
+      {
+        id: 'tt_nodes',
+        kind: 'group',
+        name: '天赋树',
+        children: [
+          { id: 'tn_core', kind: 'number', name: '心法筑基', defaultValue: 1, min: 0, max: 3, integer: true, rule: '根基核心，>=1解锁左右分支' },
+          { id: 'tn_sword', kind: 'number', name: '剑道分支', defaultValue: 1, min: 0, max: 3, integer: true, rule: '需心法筑基>=1' },
+          { id: 'tn_spell', kind: 'number', name: '秘术分支', defaultValue: 0, min: 0, max: 3, integer: true, rule: '需心法筑基>=1' },
+          { id: 'tn_guard', kind: 'number', name: '护体分支', defaultValue: 0, min: 0, max: 3, integer: true, rule: '需心法筑基>=1' },
+          { id: 'tn_ult1', kind: 'number', name: '终极·斩天剑诀', defaultValue: 0, min: 0, max: 1, integer: true, rule: '需剑道分支>=2解锁' },
+          { id: 'tn_ult2', kind: 'number', name: '终极·星穹结界', defaultValue: 0, min: 0, max: 1, integer: true, rule: '需秘术分支>=1且护体分支>=1解锁' },
+        ],
+      },
+    ],
+    panel: normalizeCustomPanel({
+      enabled: true,
+      canvasWidth: 680,
+      canvasHeight: 430,
+      showPageTabs: true,
+      pages: [
+        {
+          id: 'p_talent_tree',
+          name: '天赋分支树',
+          icon: '🌳',
+          bgColor: '#0b1020',
+          widgets: [
+            { id: 'tt_pts_txt', type: 'text', label: '点数', prefix: '✨ 可用天赋点：', x: 4, y: 5, w: 28, h: 10, bindPath: '天赋资源.可用天赋点', textColor: '#f5c542', borderColor: '#f5c542' },
+            { id: 'tt_tip', type: 'text', label: '说明', staticText: '点节点升级(+1 扣点) · 满足前置连线自动变金解锁下游', x: 35, y: 5, w: 61, h: 10, fontSize: 11, bgColor: 'rgba(56,189,248,0.1)', borderColor: 'rgba(56,189,248,0.35)' },
+            { id: 'w_tn_core', type: 'slot', label: '心法筑基', x: 42, y: 19, w: 16, h: 18, shape: 'hexagon', bindPath: '天赋树.心法筑基', borderColor: '#f5c542', action: { mode: 'delta', deltaValue: 1, costPath: '天赋资源.可用天赋点', costDelta: -1, toastText: '心法筑基 +1！' } },
+            { id: 'w_tn_sword', type: 'slot', label: '剑道分支', x: 14, y: 46, w: 16, h: 18, shape: 'circle', bindPath: '天赋树.剑道分支', borderColor: '#f97316', action: { mode: 'delta', deltaValue: 1, costPath: '天赋资源.可用天赋点', costDelta: -1, toastText: '剑道分支 +1！' } },
+            { id: 'w_tn_spell', type: 'slot', label: '秘术分支', x: 42, y: 46, w: 16, h: 18, shape: 'circle', bindPath: '天赋树.秘术分支', borderColor: '#a855f7', action: { mode: 'delta', deltaValue: 1, costPath: '天赋资源.可用天赋点', costDelta: -1, toastText: '秘术分支 +1！' } },
+            { id: 'w_tn_guard', type: 'slot', label: '护体分支', x: 70, y: 46, w: 16, h: 18, shape: 'circle', bindPath: '天赋树.护体分支', borderColor: '#10b981', action: { mode: 'delta', deltaValue: 1, costPath: '天赋资源.可用天赋点', costDelta: -1, toastText: '护体分支 +1！' } },
+            { id: 'w_tn_ult1', type: 'slot', label: '斩天剑诀(需剑道≥2)', x: 20, y: 74, w: 22, h: 20, shape: 'diamond', bindPath: '天赋树.终极·斩天剑诀', borderColor: '#ef4444', action: { mode: 'delta', deltaValue: 1, costPath: '天赋资源.可用天赋点', costDelta: -1, toastText: '领悟终极·斩天剑诀！' } },
+            { id: 'w_tn_ult2', type: 'slot', label: '星穹结界(需秘术+护体)', x: 56, y: 74, w: 24, h: 20, shape: 'shield', bindPath: '天赋树.终极·星穹结界', borderColor: '#38bdf8', action: { mode: 'delta', deltaValue: 1, costPath: '天赋资源.可用天赋点', costDelta: -1, toastText: '领悟终极·星穹结界！' } },
+          ],
+          edges: [
+            { id: 'e_t1', from: 'w_tn_core', to: 'w_tn_sword', style: 'curve', color: '#f97316', width: 2.6, unlockOp: 'gte', unlockValue: '1' },
+            { id: 'e_t2', from: 'w_tn_core', to: 'w_tn_spell', style: 'straight', color: '#a855f7', width: 2.6, unlockOp: 'gte', unlockValue: '1' },
+            { id: 'e_t3', from: 'w_tn_core', to: 'w_tn_guard', style: 'curve', color: '#10b981', width: 2.6, unlockOp: 'gte', unlockValue: '1' },
+            { id: 'e_t4', from: 'w_tn_sword', to: 'w_tn_ult1', style: 'elbow', color: '#ef4444', width: 2.8, unlockOp: 'gte', unlockValue: '2', label: '≥2' },
+            { id: 'e_t5', from: 'w_tn_spell', to: 'w_tn_ult2', style: 'curve', color: '#38bdf8', width: 2.6, unlockOp: 'gte', unlockValue: '1', label: '≥1' },
+            { id: 'e_t6', from: 'w_tn_guard', to: 'w_tn_ult2', style: 'curve', color: '#38bdf8', width: 2.6, unlockOp: 'gte', unlockValue: '1', label: '≥1' },
           ],
         },
       ],
@@ -564,6 +752,9 @@ ${scopePrefix} .cp-stage {
 }
 ${scopePrefix} .cp-page-bg { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; z-index: 0; }
 ${scopePrefix} .cp-page-dim { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+${scopePrefix} .cp-edges-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+${scopePrefix} .cp-w.is-locked { opacity: 0.42 !important; filter: grayscale(0.75); cursor: not-allowed !important; }
+${scopePrefix} .cp-w.is-locked::after { content: "🔒"; position: absolute; top: 3px; right: 4px; font-size: 11px; z-index: 4; }
 ${scopePrefix} .cp-w {
   position: absolute;
   box-sizing: border-box;
@@ -683,6 +874,84 @@ function cpRenderInto(d, container, stat, msgId, onMutated) {
   }
 
   const sorted = (page.widgets || []).slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+  const wMap = new Map(sorted.map((w) => [w.id, w]));
+
+  const evalEdge = (edge) => {
+    if (!edge || edge.unlockOp === 'always') return true;
+    const src = wMap.get(edge.from);
+    if (!src || !src.bindPath) return true;
+    const val = cpGetByDot(stat, src.bindPath);
+    if (edge.unlockOp === 'gte') {
+      const n = Number(val), req = Number(edge.unlockValue);
+      return Number.isFinite(n) && n !== -1 && n >= (Number.isFinite(req) ? req : 1);
+    }
+    if (edge.unlockOp === 'eq') return String(val ?? '') === String(edge.unlockValue ?? '');
+    if (typeof val === 'number') return val > 0;
+    if (typeof val === 'boolean') return val;
+    const s = String(val ?? '').trim();
+    return Boolean(s && s !== '0' && s !== '空槽' && s !== '未解锁' && s !== '待确定');
+  };
+
+  const lockedReasonMap = new Map();
+  const edges = page.edges || [];
+  if (edges.length > 0) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = d.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'cp-edges-svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('preserveAspectRatio', 'none');
+
+    for (const e of edges) {
+      const a = wMap.get(e.from);
+      const b = wMap.get(e.to);
+      if (!a || !b) continue;
+      const active = evalEdge(e);
+      if (!active && e.lockTarget && e.unlockOp !== 'always') {
+        const msg = '需先满足前置「' + (a.label || a.bindPath) + (e.unlockOp === 'gte' ? ' ≥ ' + e.unlockValue : e.unlockOp === 'eq' ? ' = ' + e.unlockValue : ' 已解锁') + '」';
+        lockedReasonMap.set(b.id, msg);
+      }
+      const x1 = a.x + a.w / 2, y1 = a.y + a.h / 2;
+      const x2 = b.x + b.w / 2, y2 = b.y + b.h / 2;
+      let dStr;
+      if (e.style === 'straight') dStr = 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
+      else if (e.style === 'elbow') {
+        if (Math.abs(y2 - y1) >= Math.abs(x2 - x1)) {
+          const my = (y1 + y2) / 2;
+          dStr = 'M ' + x1 + ' ' + y1 + ' L ' + x1 + ' ' + my + ' L ' + x2 + ' ' + my + ' L ' + x2 + ' ' + y2;
+        } else {
+          const mx = (x1 + x2) / 2;
+          dStr = 'M ' + x1 + ' ' + y1 + ' L ' + mx + ' ' + y1 + ' L ' + mx + ' ' + y2 + ' L ' + x2 + ' ' + y2;
+        }
+      } else {
+        if (Math.abs(y2 - y1) >= Math.abs(x2 - x1)) {
+          const cy = (y1 + y2) / 2;
+          dStr = 'M ' + x1 + ' ' + y1 + ' C ' + x1 + ' ' + cy + ', ' + x2 + ' ' + cy + ', ' + x2 + ' ' + y2;
+        } else {
+          const cx = (x1 + x2) / 2;
+          dStr = 'M ' + x1 + ' ' + y1 + ' C ' + cx + ' ' + y1 + ', ' + cx + ' ' + y2 + ', ' + x2 + ' ' + y2;
+        }
+      }
+      const path = d.createElementNS(svgNS, 'path');
+      path.setAttribute('d', dStr);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', active ? e.color : (e.inactiveColor || 'rgba(148,163,184,0.34)'));
+      path.setAttribute('stroke-width', String(e.width || 2.5));
+      path.setAttribute('vector-effect', 'non-scaling-stroke');
+      if (e.dashed || !active) path.setAttribute('stroke-dasharray', active ? '5 4' : '4 4');
+      if (active) path.style.filter = 'drop-shadow(0 0 4px ' + e.color + ')';
+      svg.appendChild(path);
+
+      if (e.arrow) {
+        const dot = d.createElementNS(svgNS, 'circle');
+        dot.setAttribute('cx', String(x1 + (x2 - x1) * 0.78));
+        dot.setAttribute('cy', String(y1 + (y2 - y1) * 0.78));
+        dot.setAttribute('r', '0.9');
+        dot.setAttribute('fill', active ? e.color : (e.inactiveColor || 'rgba(148,163,184,0.5)'));
+        svg.appendChild(dot);
+      }
+    }
+    stage.appendChild(svg);
+  }
 
   const openPicker = (w, curVal) => {
     const old = stage.querySelector('.cp-picker-pop');
@@ -837,29 +1106,39 @@ function cpRenderInto(d, container, stat, msgId, onMutated) {
       el.appendChild(ov);
     }
 
-    const mode = w.action && w.action.mode ? w.action.mode : 'none';
-    if (mode !== 'none' && w.bindPath) {
-      el.classList.add('is-interactive');
-      el.title = (w.label || '') + '（点击交互写入 MVU）';
-      el.addEventListener('click', async (ev) => {
+    const lockReason = lockedReasonMap.get(w.id);
+    if (lockReason) {
+      el.classList.add('is-locked');
+      el.title = lockReason;
+      el.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (mode === 'pick_modal' && w.action.options && w.action.options.length > 0) {
-          openPicker(w, rawVal);
-        } else if (mode === 'cycle_options' && w.action.options && w.action.options.length > 0) {
-          const idx = w.action.options.indexOf(String(rawVal));
-          const next = w.action.options[(idx + 1) % w.action.options.length];
-          await cpExecuteWrite(w, next, stat, msgId, stage, onMutated);
-        } else if (mode === 'delta') {
-          const baseNum = Number.isFinite(Number(rawVal)) && rawVal !== -1 ? Number(rawVal) : 0;
-          await cpExecuteWrite(w, baseNum + (Number(w.action.deltaValue) || 0), stat, msgId, stage, onMutated);
-        } else if (mode === 'set_value') {
-          const sv = w.action.setValue;
-          const parsed = sv !== '' && Number.isFinite(Number(sv)) ? Number(sv) : sv;
-          await cpExecuteWrite(w, parsed, stat, msgId, stage, onMutated);
-        } else if (mode === 'toggle_bool') {
-          await cpExecuteWrite(w, !Boolean(rawVal), stat, msgId, stage, onMutated);
-        }
+        cpShowToast(stage, lockReason);
       });
+    } else {
+      const mode = w.action && w.action.mode ? w.action.mode : 'none';
+      if (mode !== 'none' && w.bindPath) {
+        el.classList.add('is-interactive');
+        el.title = (w.label || '') + '（点击交互写入 MVU）';
+        el.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          if (mode === 'pick_modal' && w.action.options && w.action.options.length > 0) {
+            openPicker(w, rawVal);
+          } else if (mode === 'cycle_options' && w.action.options && w.action.options.length > 0) {
+            const idx = w.action.options.indexOf(String(rawVal));
+            const next = w.action.options[(idx + 1) % w.action.options.length];
+            await cpExecuteWrite(w, next, stat, msgId, stage, onMutated);
+          } else if (mode === 'delta') {
+            const baseNum = Number.isFinite(Number(rawVal)) && rawVal !== -1 ? Number(rawVal) : 0;
+            await cpExecuteWrite(w, baseNum + (Number(w.action.deltaValue) || 0), stat, msgId, stage, onMutated);
+          } else if (mode === 'set_value') {
+            const sv = w.action.setValue;
+            const parsed = sv !== '' && Number.isFinite(Number(sv)) ? Number(sv) : sv;
+            await cpExecuteWrite(w, parsed, stat, msgId, stage, onMutated);
+          } else if (mode === 'toggle_bool') {
+            await cpExecuteWrite(w, !Boolean(rawVal), stat, msgId, stage, onMutated);
+          }
+        });
+      }
     }
 
     stage.appendChild(el);

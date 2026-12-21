@@ -20,7 +20,7 @@ import {
   auditZodCode,
   diagnoseSymptoms,
 } from '/lib/mvu-doctor.mjs';
-import { WIDGET_SHAPES } from '/lib/custom-panel.mjs';
+import { WIDGET_SHAPES, buildSvgEdgePath } from '/lib/custom-panel.mjs';
 import { createCanvasDesigner } from '/canvas-designer.js';
 
 // =========================================================================
@@ -970,6 +970,27 @@ function renderStatusSimulation(container, blueprint) {
       bg.style.cssText = `position:absolute;inset:0;background-image:url(${JSON.stringify(pg.bgImage)});background-size:cover;background-position:center;filter:blur(${pg.bgBlur || 0}px)`;
       stage.appendChild(bg);
     }
+    if (pg.edges?.length) {
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible;';
+      const wm = new Map((pg.widgets || []).map((x) => [x.id, x]));
+      for (const e of pg.edges) {
+        const a = wm.get(e.from), b = wm.get(e.to);
+        if (!a || !b) continue;
+        const p = document.createElementNS(svgNS, 'path');
+        p.setAttribute('d', buildSvgEdgePath(a, b, e.style));
+        p.setAttribute('fill', 'none');
+        p.setAttribute('stroke', e.color || th.accent);
+        p.setAttribute('stroke-width', String(e.width || 2));
+        p.setAttribute('vector-effect', 'non-scaling-stroke');
+        if (e.dashed) p.setAttribute('stroke-dasharray', '4 3');
+        svg.appendChild(p);
+      }
+      stage.appendChild(svg);
+    }
     const mockMap = new Map(collectFlatLeaves(blueprint.blocks).map((l) => [l.dotPath, l.block.defaultValue]));
     for (const w of (pg.widgets || []).slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))) {
       const node = document.createElement('div');
@@ -1727,6 +1748,7 @@ function applyImportedCardResponse(res) {
   state.importedCardId = res.cardId;
   state.importedCardSummary = res.summary;
   state.blueprint = normalizeBlueprint(res.suggestedBlueprint);
+  document.getElementById('card-import-drawer')?.classList.add('hidden');
   state.selectedBlockId = null;
   state.collapsedIds.clear();
   if (res.summary?.isMiemieCard) {
@@ -1951,6 +1973,32 @@ function bindGlobalEvents() {
   // Main nav tabs
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchMainTab(btn.dataset.tab));
+  });
+
+  // Topbar import drawer toggle
+  document.getElementById('btn-toggle-import-drawer')?.addEventListener('click', () => {
+    document.getElementById('card-import-drawer')?.classList.toggle('hidden');
+  });
+
+  // Design subtabs (🎮 自由画布 & 分支树 vs 🎨 呼出按钮 & 外观皮肤)
+  document.querySelectorAll('#design-subtabs .subtab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.design;
+      document.querySelectorAll('#design-subtabs .subtab').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.design-pane').forEach((p) => p.classList.toggle('active', p.id === `design-pane-${target}`));
+      document.getElementById('cp-canvas-quick-actions')?.classList.toggle('hidden', target !== 'canvas');
+      if (target === 'skin') renderBeautifyStage();
+      if (target === 'canvas' && canvasDesigner) canvasDesigner.renderDesigner();
+    });
+  });
+
+  // Tools subtabs (⚙️ 正则与进阶三件套 vs 🩺 小白报错急诊 & 代码体检)
+  document.querySelectorAll('#tools-subtabs .subtab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tool;
+      document.querySelectorAll('#tools-subtabs .subtab').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.tool-pane').forEach((p) => p.classList.toggle('active', p.id === `tool-pane-${target}`));
+    });
   });
 
   // Preview artifact subtabs

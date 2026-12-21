@@ -24,6 +24,9 @@ import {
 import {
   CUSTOM_PANEL_TEMPLATES,
   autoBuildCustomPanelFromBlueprint,
+  buildSvgEdgePath,
+  createBranchTreeSnippet,
+  evaluateEdgeActive,
 } from './lib/custom-panel.mjs';
 import { createStudioServer } from './studio.mjs';
 
@@ -449,4 +452,30 @@ test('freeform custom panel designer (LoL rune/equip/skill suite & auto-layout) 
   assert.equal(autoCp.enabled, true);
   assert.ok(autoCp.pages.length >= 2);
   assert.ok(autoCp.pages[0].widgets.length >= 2);
+
+  // Branch tree edges & prerequisite unlock rules
+  assert.ok(lol.panel.pages[0].edges.length >= 6);
+  const talent = CUSTOM_PANEL_TEMPLATES.talent_tree;
+  const tp = talent.panel.pages[0];
+  assert.ok(tp.edges.length >= 6);
+  const wMap = new Map(tp.widgets.map((w) => [w.id, w]));
+  const swordToUlt = tp.edges.find((e) => e.from === 'w_tn_sword' && e.to === 'w_tn_ult1');
+  assert.ok(swordToUlt);
+  assert.equal(evaluateEdgeActive(swordToUlt, wMap, () => 1), false, 'requires >=2');
+  assert.equal(evaluateEdgeActive(swordToUlt, wMap, () => 2), true, 'unlocks at >=2');
+  assert.match(buildSvgEdgePath(wMap.get('w_tn_sword'), wMap.get('w_tn_ult1'), 'elbow'), /^M .* L /);
+
+  const snippet = createBranchTreeSnippet('科技');
+  assert.equal(snippet.widgets.length, 6);
+  assert.equal(snippet.edges.length, 6);
+
+  const talentBp = normalizeBlueprint({
+    meta: { projectName: '天赋树测试', statusMountMode: 'script_floor' },
+    blocks: talent.recommendedBlocks,
+    customPanel: talent.panel,
+  });
+  const talentArt = generateAllArtifacts(talentBp);
+  assert.match(talentArt.floorStatusScriptJs, /cp-edges-svg/);
+  assert.match(talentArt.floorStatusScriptJs, /is-locked/);
+  assert.match(talentArt.statusBarHtml, /cp-edges-svg/);
 });

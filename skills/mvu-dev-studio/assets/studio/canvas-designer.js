@@ -1,12 +1,18 @@
-// Freeform Game-UI Canvas Designer module (LoL Rune Pages, Equipment Bars, Skill Trees, RPG Paper-Dolls)
+// Freeform Game-UI Canvas Designer module (LoL Rune Pages, Equipment Bars, Skill Trees, Branch Connections)
 import {
   CUSTOM_PANEL_TEMPLATES,
+  EDGE_STYLES,
+  EDGE_UNLOCK_OPS,
   INTERACTION_MODES,
   WIDGET_SHAPES,
   WIDGET_TYPES,
   autoBuildCustomPanelFromBlueprint,
+  buildSvgEdgePath,
+  createBranchTreeSnippet,
   createDefaultWidget,
+  evaluateEdgeActive,
   normalizeCustomPanel,
+  normalizeEdge,
   normalizePage,
 } from '/lib/custom-panel.mjs';
 import { collectFlatLeaves, normalizeTheme, prefixedKey } from '/lib/mvu-generator.mjs';
@@ -74,6 +80,9 @@ export function createCanvasDesigner({
 }) {
   let activePageIdx = 0;
   let selectedWidgetId = null;
+  let selectedEdgeId = null;
+  let connectMode = false;
+  let connectFromId = null;
   let playMode = false;
   let mockStat = null;
 
@@ -81,9 +90,11 @@ export function createCanvasDesigner({
     state.blueprint.customPanel = normalizeCustomPanel(state.blueprint.customPanel);
     const cp = state.blueprint.customPanel;
     if (cp.pages.length === 0) {
-      cp.pages.push(normalizePage({ name: '主面板', icon: '🎮', widgets: [] }, 0));
+      cp.pages.push(normalizePage({ name: '主面板', icon: '🎮', widgets: [], edges: [] }, 0));
     }
     if (activePageIdx >= cp.pages.length) activePageIdx = 0;
+    const pg = cp.pages[activePageIdx];
+    if (!Array.isArray(pg.edges)) pg.edges = [];
     return cp;
   }
 
@@ -95,6 +106,11 @@ export function createCanvasDesigner({
   function selectedWidget() {
     const pg = currentPage();
     return pg.widgets.find((w) => w.id === selectedWidgetId) || null;
+  }
+
+  function selectedEdge() {
+    const pg = currentPage();
+    return (pg.edges || []).find((e) => e.id === selectedEdgeId) || null;
   }
 
   function resetMockStat() {
@@ -150,9 +166,26 @@ export function createCanvasDesigner({
 
     const modeBtn = document.getElementById('btn-cp-play-mode');
     if (modeBtn) {
-      modeBtn.textContent = playMode ? '✏️ 切回拖拽排版模式' : '🎮 试玩交互模式（点击测写回）';
+      modeBtn.textContent = playMode ? '✏️ 编辑' : '▶ 试玩';
       modeBtn.classList.toggle('btn-primary', playMode);
       modeBtn.classList.toggle('btn-secondary', !playMode);
+    }
+
+    const connBtn = document.getElementById('btn-cp-connect-mode');
+    if (connBtn) {
+      connBtn.textContent = connectMode ? '✓ 退出连线' : '🔗 连线';
+      connBtn.classList.toggle('btn-primary', connectMode);
+      connBtn.classList.toggle('btn-secondary', !connectMode);
+    }
+    const hintEl = document.getElementById('cp-connect-hint');
+    if (hintEl) {
+      hintEl.classList.toggle('hidden', !connectMode);
+      if (connectMode) {
+        const src = connectFromId ? currentPage().widgets.find((x) => x.id === connectFromId) : null;
+        hintEl.textContent = src
+          ? `🔗 已选起点「${src.label}」，请点击终点组件完成连线`
+          : '🔗 连线模式：请先点击起点组件，再点终点组件';
+      }
     }
 
     const pg = currentPage();
@@ -177,6 +210,8 @@ export function createCanvasDesigner({
       btn.addEventListener('click', () => {
         activePageIdx = idx;
         selectedWidgetId = null;
+        selectedEdgeId = null;
+        connectFromId = null;
         renderDesigner();
       });
       wrap.appendChild(btn);
@@ -239,6 +274,7 @@ export function createCanvasDesigner({
     stage.style.background = pg.bgColor || th.panelBg || '#091428';
     stage.style.borderColor = th.borderColor;
     stage.classList.toggle('is-play-mode', playMode);
+    stage.classList.toggle('is-connect-mode', connectMode && !playMode);
 
     if (pg.bgImage) {
       const bg = document.createElement('div');
@@ -255,15 +291,92 @@ export function createCanvasDesigner({
     stage.onclick = (e) => {
       if (e.target === stage && !playMode) {
         selectedWidgetId = null;
+        selectedEdgeId = null;
+        connectFromId = null;
+        renderTopControls();
         renderStage();
         renderInspector();
       }
     };
 
     const sorted = pg.widgets.slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+    const wMap = new Map(sorted.map((w) => [w.id, w]));
+    const edges = Array.isArray(pg.edges) ? pg.edges : [];
+    const lockedReasonMap = new Map();
+
+    // Render SVG Branch Edges Layer
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'cp-edges-svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('preserveAspectRatio', 'none');
+
+    const drawEdges = () => {
+      svg.innerHTML = '';
+      lockedReasonMap.clear();
+      for (const e of edges) {
+        const a = wMap.get(e.from);
+        const b = wMap.get(e.to);
+        if (!a || !b) continue;
+        const active = evaluateEdgeActive(e, wMap, (p) => getByDot(mockStat, p));
+        if (!active && e.lockTarget && e.unlockOp !== 'always') {
+          const reqTxt = e.unlockOp === 'gte' ? ` ≥ ${e.unlockValue}` : e.unlockOp === 'eq' ? ` = ${e.unlockValue}` : ' 已激活';
+          lockedReasonMap.set(b.id, `需先满足前置「${a.label || a.bindPath}${reqTxt}」`);
+        }
+        const dStr = buildSvgEdgePath(a, b, e.style);
+        const isSel = !playMode && e.id === selectedEdgeId;
+
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', dStr);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', isSel ? '#38bdf8' : active ? e.color : e.inactiveColor || 'rgba(148,163,184,0.34)');
+        path.setAttribute('stroke-width', String(isSel ? (e.width || 2.5) + 1.4 : e.width || 2.5));
+        path.setAttribute('vector-effect', 'non-scaling-stroke');
+        if (e.dashed || !active) path.setAttribute('stroke-dasharray', active ? '5 4' : '4 4');
+        if (active || isSel) path.style.filter = `drop-shadow(0 0 4px ${isSel ? '#38bdf8' : e.color})`;
+        svg.appendChild(path);
+
+        if (e.arrow) {
+          const x1 = a.x + a.w / 2, y1 = a.y + a.h / 2;
+          const x2 = b.x + b.w / 2, y2 = b.y + b.h / 2;
+          const dot = document.createElementNS(svgNS, 'circle');
+          dot.setAttribute('cx', String(x1 + (x2 - x1) * 0.78));
+          dot.setAttribute('cy', String(y1 + (y2 - y1) * 0.78));
+          dot.setAttribute('r', '0.95');
+          dot.setAttribute('fill', isSel ? '#38bdf8' : active ? e.color : e.inactiveColor || 'rgba(148,163,184,0.5)');
+          svg.appendChild(dot);
+        }
+
+        if (!playMode) {
+          // Wide invisible hit target so clicking an edge is effortless
+          const hit = document.createElementNS(svgNS, 'path');
+          hit.setAttribute('class', 'cp-edge-hit');
+          hit.setAttribute('d', dStr);
+          hit.setAttribute('fill', 'none');
+          hit.setAttribute('stroke', 'transparent');
+          hit.setAttribute('stroke-width', '14');
+          hit.setAttribute('vector-effect', 'non-scaling-stroke');
+          hit.dataset.edgeId = e.id;
+          hit.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            selectedWidgetId = null;
+            selectedEdgeId = e.id;
+            renderStage();
+            renderInspector();
+          });
+          svg.appendChild(hit);
+        }
+      }
+    };
+    drawEdges();
+    stage.appendChild(svg);
+
     for (const w of sorted) {
       const el = document.createElement('div');
-      el.className = 'cp-canvas-item' + (!playMode && w.id === selectedWidgetId ? ' selected' : '');
+      el.className =
+        'cp-canvas-item' +
+        (!playMode && w.id === selectedWidgetId ? ' selected' : '') +
+        (connectMode && !playMode && w.id === connectFromId ? ' connect-source' : '');
       el.dataset.widgetId = w.id;
       el.style.cssText = [
         `left:${w.x}%`,
@@ -327,29 +440,75 @@ export function createCanvasDesigner({
       }
 
       if (playMode) {
-        const mode = w.action?.mode || 'none';
-        if (mode !== 'none' && w.bindPath) {
-          el.classList.add('is-play-clickable');
+        const lockReason = lockedReasonMap.get(w.id);
+        if (lockReason) {
+          el.classList.add('is-locked');
+          el.title = lockReason;
           el.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            if (mode === 'pick_modal' && w.action.options?.length) {
-              openPlayPicker(stage, w, rawVal);
-            } else if (mode === 'cycle_options' && w.action.options?.length) {
-              const i = w.action.options.indexOf(String(rawVal));
-              const next = w.action.options[(i + 1) % w.action.options.length];
-              executePlayWrite(stage, w, next);
-            } else if (mode === 'delta') {
-              const baseNum = Number.isFinite(Number(rawVal)) && rawVal !== -1 ? Number(rawVal) : 0;
-              executePlayWrite(stage, w, baseNum + (Number(w.action.deltaValue) || 0));
-            } else if (mode === 'set_value') {
-              const sv = w.action.setValue;
-              const parsed = sv !== '' && Number.isFinite(Number(sv)) ? Number(sv) : sv;
-              executePlayWrite(stage, w, parsed);
-            } else if (mode === 'toggle_bool') {
-              executePlayWrite(stage, w, !Boolean(rawVal));
-            }
+            showStageToast(stage, lockReason);
           });
+        } else {
+          const mode = w.action?.mode || 'none';
+          if (mode !== 'none' && w.bindPath) {
+            el.classList.add('is-play-clickable');
+            el.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              if (mode === 'pick_modal' && w.action.options?.length) {
+                openPlayPicker(stage, w, rawVal);
+              } else if (mode === 'cycle_options' && w.action.options?.length) {
+                const i = w.action.options.indexOf(String(rawVal));
+                const next = w.action.options[(i + 1) % w.action.options.length];
+                executePlayWrite(stage, w, next);
+              } else if (mode === 'delta') {
+                const baseNum = Number.isFinite(Number(rawVal)) && rawVal !== -1 ? Number(rawVal) : 0;
+                executePlayWrite(stage, w, baseNum + (Number(w.action.deltaValue) || 0));
+              } else if (mode === 'set_value') {
+                const sv = w.action.setValue;
+                const parsed = sv !== '' && Number.isFinite(Number(sv)) ? Number(sv) : sv;
+                executePlayWrite(stage, w, parsed);
+              } else if (mode === 'toggle_bool') {
+                executePlayWrite(stage, w, !Boolean(rawVal));
+              }
+            });
+          }
         }
+      } else if (connectMode) {
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (!connectFromId) {
+            connectFromId = w.id;
+            renderTopControls();
+            renderStage();
+          } else if (connectFromId === w.id) {
+            connectFromId = null;
+            renderTopControls();
+            renderStage();
+          } else {
+            const exists = pg.edges.find((x) => x.from === connectFromId && x.to === w.id);
+            if (exists) {
+              selectedEdgeId = exists.id;
+              selectedWidgetId = null;
+              connectFromId = null;
+              showToast('这两个节点之间已有连线，已为你选中该连线');
+            } else {
+              const newEdge = normalizeEdge({
+                from: connectFromId,
+                to: w.id,
+                style: 'curve',
+                color: '#c89b3c',
+                unlockOp: 'always',
+              });
+              pg.edges.push(newEdge);
+              selectedEdgeId = newEdge.id;
+              selectedWidgetId = null;
+              connectFromId = null;
+              refreshLiveOnly();
+              showToast('连线已建立！可在右侧设置分支解锁门槛与曲线样式');
+            }
+            renderDesigner();
+          }
+        });
       } else {
         // Edit mode: drag to move + corner handle to resize
         const handle = document.createElement('div');
@@ -360,6 +519,7 @@ export function createCanvasDesigner({
         el.addEventListener('mousedown', (ev) => {
           ev.stopPropagation();
           selectedWidgetId = w.id;
+          selectedEdgeId = null;
           stage.querySelectorAll('.cp-canvas-item').forEach((n) => n.classList.toggle('selected', n.dataset.widgetId === w.id));
           renderInspector();
 
@@ -383,6 +543,7 @@ export function createCanvasDesigner({
               el.style.left = `${w.x}%`;
               el.style.top = `${w.y}%`;
             }
+            if (edges.length > 0) drawEdges();
           };
           const onUp = () => {
             window.removeEventListener('mousemove', onMove);
@@ -399,12 +560,112 @@ export function createCanvasDesigner({
     }
   }
 
+  function renderEdgeInspector(wrap, edge) {
+    const pg = currentPage();
+    const fromW = pg.widgets.find((x) => x.id === edge.from);
+    const toW = pg.widgets.find((x) => x.id === edge.to);
+    const titleEl = document.getElementById('cp-inspector-title');
+    if (titleEl) titleEl.textContent = '🔗 分支连线属性';
+
+    const styleOpts = Object.entries(EDGE_STYLES)
+      .map(([k, info]) => `<option value="${k}" ${edge.style === k ? 'selected' : ''}>${esc(info.label)}</option>`)
+      .join('');
+    const unlockOpts = Object.entries(EDGE_UNLOCK_OPS)
+      .map(([k, info]) => `<option value="${k}" ${edge.unlockOp === k ? 'selected' : ''}>${esc(info.label)}</option>`)
+      .join('');
+
+    wrap.innerHTML = `
+      <div class="cp-ins-head">
+        <strong>${esc(fromW?.label || edge.from)} ➔ ${esc(toW?.label || edge.to)}</strong>
+        <button id="btn-cpe-del" class="btn btn-danger btn-xs" type="button">删除连线</button>
+      </div>
+      <div class="cp-ins-grid">
+        <label class="field"><span>连线样式</span><select id="cpe-style">${styleOpts}</select></label>
+        <label class="field"><span>线宽 (px)</span><input id="cpe-width" type="number" step="0.5" min="1" max="8" value="${edge.width}" /></label>
+        <label class="field"><span>点亮色</span><input id="cpe-color" type="color" value="${escAttr(edge.color.startsWith('#') ? edge.color : '#c89b3c')}" /></label>
+        <label class="field"><span>未解锁灰线色</span><input id="cpe-inactive" type="text" value="${escAttr(edge.inactiveColor)}" /></label>
+        <label class="check-pill"><input id="cpe-dashed" type="checkbox" ${edge.dashed ? 'checked' : ''} /><span>虚线</span></label>
+        <label class="check-pill"><input id="cpe-arrow" type="checkbox" ${edge.arrow ? 'checked' : ''} /><span>显示方向点</span></label>
+
+        <div class="divider span-2" style="margin:4px 0"></div>
+        <label class="field span-2">
+          <span>🌿 分支前置解锁规则（基于起点「${esc(fromW?.label || '')}」的绑定变量）</span>
+          <select id="cpe-unlock-op">${unlockOpts}</select>
+        </label>
+        ${edge.unlockOp === 'gte' || edge.unlockOp === 'eq' ? `
+          <label class="field span-2">
+            <span>解锁门槛值（例如填 1 表示起点 ≥ 1 解锁）</span>
+            <input id="cpe-unlock-val" type="text" value="${escAttr(edge.unlockValue)}" />
+          </label>
+        ` : ''}
+        ${edge.unlockOp !== 'always' ? `
+          <label class="check-pill span-2">
+            <input id="cpe-lock-target" type="checkbox" ${edge.lockTarget ? 'checked' : ''} />
+            <span>🔒 未达标时自动锁定下游节点（变暗且拦截点击）</span>
+          </label>
+        ` : ''}
+      </div>
+    `;
+
+    const on = (id, fn, evt = 'input') => {
+      const n = document.getElementById(id);
+      if (n) n.addEventListener(evt, fn);
+    };
+    const update = () => {
+      renderStage();
+      refreshLiveOnly();
+    };
+    on('cpe-style', (e) => { edge.style = e.target.value; update(); }, 'change');
+    on('cpe-width', (e) => { edge.width = Math.max(1, Number(e.target.value) || 2.5); update(); });
+    on('cpe-color', (e) => { edge.color = e.target.value; update(); });
+    on('cpe-inactive', (e) => { edge.inactiveColor = e.target.value; update(); });
+    on('cpe-dashed', (e) => { edge.dashed = e.target.checked; update(); }, 'change');
+    on('cpe-arrow', (e) => { edge.arrow = e.target.checked; update(); }, 'change');
+    on('cpe-unlock-op', (e) => { edge.unlockOp = e.target.value; renderInspector(); update(); }, 'change');
+    on('cpe-unlock-val', (e) => { edge.unlockValue = e.target.value; update(); });
+    on('cpe-lock-target', (e) => { edge.lockTarget = e.target.checked; update(); }, 'change');
+    on('btn-cpe-del', () => {
+      const idx = pg.edges.findIndex((x) => x.id === edge.id);
+      if (idx >= 0) pg.edges.splice(idx, 1);
+      selectedEdgeId = null;
+      renderDesigner();
+      refreshLiveOnly();
+      showToast('已删除连线');
+    }, 'click');
+  }
+
   function renderInspector() {
     const wrap = document.getElementById('cp-widget-inspector');
     if (!wrap) return;
+    const edge = selectedEdge();
+    if (edge) {
+      renderEdgeInspector(wrap, edge);
+      return;
+    }
+    const titleEl = document.getElementById('cp-inspector-title');
+    if (titleEl) titleEl.textContent = '属性 & 交互';
+
     const w = selectedWidget();
     if (!w) {
-      wrap.innerHTML = `<div class="hint" style="padding:16px 8px;text-align:center">点击画布里的任意槽位/按钮/图片即可调整位置、形状、上传透明图片、绑定 MVU 变量和点击写回交互。</div>`;
+      const pg = currentPage();
+      const edgeSummary = (pg.edges || []).length
+        ? `<div style="margin-top:10px;text-align:left"><div class="hint" style="margin-bottom:5px">本页已有 ${pg.edges.length} 条分支连线（点击画布连线或下方条目编辑）：</div>${pg.edges
+            .map((e) => {
+              const a = pg.widgets.find((x) => x.id === e.from);
+              const b = pg.widgets.find((x) => x.id === e.to);
+              return `<button type="button" class="btn btn-xs cp-pick-edge" data-edge-id="${escAttr(e.id)}" style="margin:2px;width:100%;text-align:left">🔗 ${esc(a?.label || e.from)} ➔ ${esc(b?.label || e.to)}</button>`;
+            })
+            .join('')}</div>`
+        : '';
+      wrap.innerHTML = `<div class="hint" style="padding:12px 6px;text-align:center">点击画布中的<strong>组件</strong>或<strong>连线</strong>进行编辑；点上方「🔗 连线」可连接两个节点建立分支树。${edgeSummary}</div>`;
+      wrap.querySelectorAll('.cp-pick-edge').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedEdgeId = btn.dataset.edgeId;
+          selectedWidgetId = null;
+          renderStage();
+          renderInspector();
+        });
+      });
       return;
     }
 
@@ -457,75 +718,77 @@ export function createCanvasDesigner({
       </div>
 
       <div class="cp-ins-grid">
-        <label class="field"><span>显示标题/标签</span><input id="cpw-label" type="text" value="${escAttr(w.label)}" /></label>
+        <label class="field"><span>显示标题</span><input id="cpw-label" type="text" value="${escAttr(w.label)}" /></label>
         <label class="field"><span>形状</span><select id="cpw-shape">${shapeOpts}</select></label>
 
         <label class="field span-2">
-          <span>绑定 MVU 变量路径（改写或展示哪个变量）</span>
+          <span>绑定 MVU 变量路径</span>
           <select id="cpw-bind">
             <option value="">（不绑定，纯装饰/静态文本）</option>
             ${customBindOpt}${pathOptions}
           </select>
         </label>
 
-        <div class="cp-xy-row span-2">
-          <label class="field"><span>X%</span><input id="cpw-x" type="number" step="0.5" min="0" max="96" value="${w.x}" /></label>
-          <label class="field"><span>Y%</span><input id="cpw-y" type="number" step="0.5" min="0" max="96" value="${w.y}" /></label>
-          <label class="field"><span>宽%</span><input id="cpw-w" type="number" step="0.5" min="4" max="100" value="${w.w}" /></label>
-          <label class="field"><span>高%</span><input id="cpw-h" type="number" step="0.5" min="4" max="100" value="${w.h}" /></label>
-          <label class="field"><span>层级</span><input id="cpw-z" type="number" min="0" max="50" value="${w.zIndex}" /></label>
-        </div>
-
         <div class="img-picker-actions span-2">
           <input id="cpw-img-file" type="file" accept="image/*" class="hidden" />
-          <button id="btn-cpw-img-upload" class="btn btn-primary btn-xs" type="button">🖼️ 上传组件图标/立绘（保留透明底）</button>
-          <button id="btn-cpw-img-cover" class="btn btn-secondary btn-xs" type="button">🎴 用卡封面</button>
+          <button id="btn-cpw-img-upload" class="btn btn-primary btn-xs" type="button">🖼️ 传图标/立绘</button>
+          <button id="btn-cpw-img-cover" class="btn btn-secondary btn-xs" type="button">🎴 用封面</button>
           ${w.image ? '<button id="btn-cpw-img-clear" class="btn btn-danger btn-xs" type="button">清图</button>' : ''}
         </div>
-        <label class="field span-2"><span>或图标外链 URL</span><input id="cpw-img-url" type="text" value="${escAttr(w.image.startsWith('data:') ? '' : w.image)}" placeholder="https://..." /></label>
 
         ${w.type === 'bar' ? `
-          <label class="field"><span>进度样式</span><select id="cpw-bar-style"><option value="horizontal" ${w.barStyle === 'horizontal' ? 'selected' : ''}>横向进度条</option><option value="ring" ${w.barStyle === 'ring' ? 'selected' : ''}>圆形能量环</option></select></label>
-          <label class="field"><span>范围 (最小 / 最大)</span><div style="display:flex;gap:4px"><input id="cpw-min" type="number" value="${w.min}" /><input id="cpw-max" type="number" value="${w.max}" /></div></label>
+          <label class="field"><span>进度样式</span><select id="cpw-bar-style"><option value="horizontal" ${w.barStyle === 'horizontal' ? 'selected' : ''}>横向条</option><option value="ring" ${w.barStyle === 'ring' ? 'selected' : ''}>圆形环</option></select></label>
+          <label class="field"><span>范围(最小/最大)</span><div style="display:flex;gap:4px"><input id="cpw-min" type="number" value="${w.min}" /><input id="cpw-max" type="number" value="${w.max}" /></div></label>
         ` : ''}
 
         ${w.type === 'text' ? `
-          <label class="field"><span>前缀文字</span><input id="cpw-prefix" type="text" value="${escAttr(w.prefix)}" placeholder="如 LV. / 💰 " /></label>
-          <label class="field"><span>后缀文字</span><input id="cpw-suffix" type="text" value="${escAttr(w.suffix)}" placeholder="如 G / %" /></label>
-          <label class="field span-2"><span>静态文本（未绑定变量时显示）</span><input id="cpw-static" type="text" value="${escAttr(w.staticText)}" /></label>
+          <label class="field"><span>前缀</span><input id="cpw-prefix" type="text" value="${escAttr(w.prefix)}" placeholder="LV." /></label>
+          <label class="field"><span>后缀</span><input id="cpw-suffix" type="text" value="${escAttr(w.suffix)}" placeholder="G" /></label>
+          <label class="field span-2"><span>静态文本</span><input id="cpw-static" type="text" value="${escAttr(w.staticText)}" /></label>
         ` : ''}
 
-        <div class="divider span-2" style="margin:4px 0"></div>
         <label class="field span-2">
-          <span>⚡ 点击交互行为（写回 MVU 后端）</span>
+          <span>⚡ 点击交互（写回 MVU）</span>
           <select id="cpw-action-mode">${actionOpts}</select>
         </label>
 
         ${w.action.mode === 'pick_modal' || w.action.mode === 'cycle_options' ? `
           <label class="field span-2">
-            <span>可选列表（逗号分隔，自动作为符文/装备候选）</span>
-            <input id="cpw-options" type="text" value="${escAttr((w.action.options || []).join(', '))}" placeholder="例如：征服者, 致命节奏, 电刑" />
+            <span>可选列表（逗号分隔）</span>
+            <input id="cpw-options" type="text" value="${escAttr((w.action.options || []).join(', '))}" placeholder="征服者, 致命节奏, 电刑" />
           </label>
           <div class="span-2">${optionIconsHtml}</div>
         ` : ''}
 
         ${w.action.mode === 'delta' ? `
-          <label class="field"><span>每次点击增减量</span><input id="cpw-delta" type="number" value="${w.action.deltaValue}" /></label>
-          <label class="field"><span>同时扣除资源路径（可选）</span><select id="cpw-cost-path"><option value="">无消耗</option>${costOptions}</select></label>
-          <label class="field"><span>资源变化（如 -1）</span><input id="cpw-cost-delta" type="number" value="${w.action.costDelta}" /></label>
-          <label class="field"><span>操作提示字</span><input id="cpw-toast" type="text" value="${escAttr(w.action.toastText)}" placeholder="如 升级成功！" /></label>
+          <label class="field"><span>增减量</span><input id="cpw-delta" type="number" value="${w.action.deltaValue}" /></label>
+          <label class="field"><span>消耗资源(可选)</span><select id="cpw-cost-path"><option value="">无</option>${costOptions}</select></label>
+          <label class="field"><span>资源变化</span><input id="cpw-cost-delta" type="number" value="${w.action.costDelta}" /></label>
+          <label class="field"><span>提示字</span><input id="cpw-toast" type="text" value="${escAttr(w.action.toastText)}" placeholder="升级成功！" /></label>
         ` : ''}
 
         ${w.action.mode === 'set_value' ? `
-          <label class="field"><span>点击设为目标值</span><input id="cpw-setval" type="text" value="${escAttr(w.action.setValue)}" /></label>
-          <label class="field"><span>操作提示字</span><input id="cpw-toast" type="text" value="${escAttr(w.action.toastText)}" /></label>
+          <label class="field"><span>设为值</span><input id="cpw-setval" type="text" value="${escAttr(w.action.setValue)}" /></label>
+          <label class="field"><span>提示字</span><input id="cpw-toast" type="text" value="${escAttr(w.action.toastText)}" /></label>
         ` : ''}
 
-        <div class="divider span-2" style="margin:4px 0"></div>
-        <label class="field"><span>背景色</span><input id="cpw-bg" type="text" value="${escAttr(w.bgColor)}" /></label>
-        <label class="field"><span>边框色</span><input id="cpw-border" type="text" value="${escAttr(w.borderColor)}" /></label>
-        <label class="field"><span>文字色</span><input id="cpw-textc" type="text" value="${escAttr(w.textColor)}" /></label>
-        <label class="field"><span>字号 (px)</span><input id="cpw-fs" type="number" min="9" max="32" value="${w.fontSize}" /></label>
+        <details class="fold-card sub-fold span-2">
+          <summary>📐 精确坐标、颜色与外链微调</summary>
+          <div class="cp-ins-grid" style="margin-top:6px;max-height:none">
+            <div class="cp-xy-row span-2">
+              <label class="field"><span>X%</span><input id="cpw-x" type="number" step="0.5" min="0" max="96" value="${w.x}" /></label>
+              <label class="field"><span>Y%</span><input id="cpw-y" type="number" step="0.5" min="0" max="96" value="${w.y}" /></label>
+              <label class="field"><span>宽%</span><input id="cpw-w" type="number" step="0.5" min="4" max="100" value="${w.w}" /></label>
+              <label class="field"><span>高%</span><input id="cpw-h" type="number" step="0.5" min="4" max="100" value="${w.h}" /></label>
+              <label class="field"><span>层级</span><input id="cpw-z" type="number" min="0" max="50" value="${w.zIndex}" /></label>
+            </div>
+            <label class="field span-2"><span>图标外链 URL</span><input id="cpw-img-url" type="text" value="${escAttr(w.image.startsWith('data:') ? '' : w.image)}" placeholder="https://..." /></label>
+            <label class="field"><span>背景色</span><input id="cpw-bg" type="text" value="${escAttr(w.bgColor)}" /></label>
+            <label class="field"><span>边框色</span><input id="cpw-border" type="text" value="${escAttr(w.borderColor)}" /></label>
+            <label class="field"><span>文字色</span><input id="cpw-textc" type="text" value="${escAttr(w.textColor)}" /></label>
+            <label class="field"><span>字号</span><input id="cpw-fs" type="number" min="9" max="32" value="${w.fontSize}" /></label>
+          </div>
+        </details>
       </div>
     `;
 
@@ -659,6 +922,7 @@ export function createCanvasDesigner({
       const pg = currentPage();
       const idx = pg.widgets.findIndex((x) => x.id === w.id);
       if (idx >= 0) pg.widgets.splice(idx, 1);
+      pg.edges = (pg.edges || []).filter((e) => e.from !== w.id && e.to !== w.id);
       selectedWidgetId = null;
       renderDesigner();
       refreshLiveOnly();
@@ -693,10 +957,14 @@ export function createCanvasDesigner({
       const syncVars = document.getElementById('cp-sync-template-vars')?.checked;
       if (syncVars && tpl.recommendedBlocks) {
         state.blueprint.blocks = structuredClone(tpl.recommendedBlocks);
-        state.blueprint.meta.projectName = key === 'lol_suite' ? '英雄联盟战术面板卡' : state.blueprint.meta.projectName;
+        if (key === 'lol_suite') state.blueprint.meta.projectName = '英雄联盟战术面板卡';
+        else if (key === 'talent_tree') state.blueprint.meta.projectName = '天赋分支树角色卡';
       }
       activePageIdx = 0;
       selectedWidgetId = null;
+      selectedEdgeId = null;
+      connectMode = false;
+      connectFromId = null;
       resetMockStat();
       syncMetaInputsFromState();
       syncThemeInputsFromState();
@@ -704,13 +972,16 @@ export function createCanvasDesigner({
       renderButtonShapePicker();
       refreshAll();
       renderDesigner();
-      showToast(`已载入游戏面板模板：${tpl.label.split('（')[0]}`);
+      showToast(`已载入模板：${tpl.label.split('（')[0]}`);
     });
 
     document.getElementById('btn-cp-auto-from-blocks')?.addEventListener('click', () => {
       state.blueprint.customPanel = autoBuildCustomPanelFromBlueprint(state.blueprint);
       activePageIdx = 0;
       selectedWidgetId = null;
+      selectedEdgeId = null;
+      connectMode = false;
+      connectFromId = null;
       resetMockStat();
       refreshLiveOnly();
       renderDesigner();
@@ -720,12 +991,39 @@ export function createCanvasDesigner({
     document.getElementById('cp-enable-toggle')?.addEventListener('change', (e) => {
       ensurePanel().enabled = Boolean(e.target.checked);
       refreshLiveOnly();
-      showToast(e.target.checked ? '已启用自由画布面板（状态栏将按你的自定义排版渲染）' : '已切回自动列表状态栏');
+      showToast(e.target.checked ? '已启用自由画布面板' : '已切回自动列表状态栏');
+    });
+
+    document.getElementById('btn-cp-insert-tree')?.addEventListener('click', () => {
+      const cp = ensurePanel();
+      cp.enabled = true;
+      const pg = currentPage();
+      const tree = createBranchTreeSnippet('分支');
+      pg.widgets.push(...tree.widgets);
+      pg.edges.push(...tree.edges);
+      selectedWidgetId = tree.widgets[0].id;
+      selectedEdgeId = null;
+      playMode = false;
+      connectMode = false;
+      renderDesigner();
+      refreshLiveOnly();
+      showToast('已插入 3 层分支树（含 6 个节点与 6 条前置连线）！');
+    });
+
+    document.getElementById('btn-cp-connect-mode')?.addEventListener('click', () => {
+      connectMode = !connectMode;
+      connectFromId = null;
+      if (connectMode) playMode = false;
+      renderDesigner();
     });
 
     document.getElementById('btn-cp-play-mode')?.addEventListener('click', () => {
       playMode = !playMode;
-      if (playMode) resetMockStat();
+      if (playMode) {
+        connectMode = false;
+        connectFromId = null;
+        resetMockStat();
+      }
       renderDesigner();
     });
 

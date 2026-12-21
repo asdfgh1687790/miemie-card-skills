@@ -20,6 +20,8 @@ import {
   auditZodCode,
   diagnoseSymptoms,
 } from '/lib/mvu-doctor.mjs';
+import { WIDGET_SHAPES } from '/lib/custom-panel.mjs';
+import { createCanvasDesigner } from '/canvas-designer.js';
 
 // =========================================================================
 // Token & Session Persistence
@@ -939,9 +941,56 @@ function renderStatusSimulation(container, blueprint) {
   badge.style.background = cardBgRgba;
   badge.style.padding = '2px 8px';
   badge.style.borderRadius = '999px';
-  badge.textContent = blueprint.meta.statusMountMode === 'script_floor' ? '🐑 楼底直挂预览' : 'iframe 预览';
+  badge.textContent = blueprint.customPanel?.enabled
+    ? '🎮 自由画布面板'
+    : blueprint.meta.statusMountMode === 'script_floor'
+      ? '🐑 楼底直挂预览'
+      : 'iframe 预览';
   head.appendChild(badge);
   inner.appendChild(head);
+
+  if (blueprint.customPanel?.enabled && blueprint.customPanel.pages?.length > 0) {
+    const cp = blueprint.customPanel;
+    const pg = cp.pages[0];
+    if (cp.pages.length > 1) {
+      const tabStrip = document.createElement('div');
+      tabStrip.style.cssText = 'display:flex;gap:5px;margin-bottom:6px;flex-wrap:wrap;';
+      cp.pages.forEach((p, i) => {
+        const chip = document.createElement('span');
+        chip.style.cssText = `font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid ${i === 0 ? th.accent : th.borderColor};color:${i === 0 ? th.textColor : th.mutedColor};background:${cardBgRgba}`;
+        chip.textContent = `${p.icon || ''} ${p.name}`;
+        tabStrip.appendChild(chip);
+      });
+      inner.appendChild(tabStrip);
+    }
+    const stage = document.createElement('div');
+    stage.style.cssText = `position:relative;width:100%;aspect-ratio:${cp.canvasWidth}/${cp.canvasHeight};border-radius:8px;overflow:hidden;border:1px solid ${th.borderColor};background:${pg.bgColor || 'rgba(8,12,22,0.55)'}`;
+    if (pg.bgImage) {
+      const bg = document.createElement('div');
+      bg.style.cssText = `position:absolute;inset:0;background-image:url(${JSON.stringify(pg.bgImage)});background-size:cover;background-position:center;filter:blur(${pg.bgBlur || 0}px)`;
+      stage.appendChild(bg);
+    }
+    const mockMap = new Map(collectFlatLeaves(blueprint.blocks).map((l) => [l.dotPath, l.block.defaultValue]));
+    for (const w of (pg.widgets || []).slice().sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))) {
+      const node = document.createElement('div');
+      node.style.cssText = `position:absolute;left:${w.x}%;top:${w.y}%;width:${w.w}%;height:${w.h}%;z-index:${w.zIndex || 5};background:${w.bgColor};border:1px solid ${w.borderColor};color:${w.textColor};font-size:${Math.max(9, Math.round(w.fontSize * 0.85))}px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;overflow:hidden;box-sizing:border-box;${WIDGET_SHAPES[w.shape]?.css || ''}`;
+      const v = w.bindPath && mockMap.has(w.bindPath) ? mockMap.get(w.bindPath) : w.staticText || w.label;
+      if (w.type === 'box') {
+        node.style.alignItems = 'flex-start';
+        node.style.justifyContent = 'flex-start';
+        node.innerHTML = `<span style="font-size:9px;opacity:.75">${escapeHtml(w.label)}</span>`;
+      } else if (w.image) {
+        node.innerHTML = `<img src="${escapeAttr(w.image)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:${escapeAttr(w.imageFit)}" /><span style="position:relative;z-index:2;background:rgba(0,0,0,.55);padding:1px 4px;border-radius:4px;font-weight:700">${escapeHtml(String(v ?? ''))}</span>`;
+      } else {
+        node.innerHTML = `<span style="font-weight:700;text-align:center;line-height:1.15">${escapeHtml(String(v ?? w.label))}</span>`;
+      }
+      stage.appendChild(node);
+    }
+    inner.appendChild(stage);
+    panel.appendChild(inner);
+    container.appendChild(panel);
+    return;
+  }
 
   const grid = document.createElement('div');
   grid.className = 'sim-grid';
@@ -1848,6 +1897,8 @@ async function handleExportBundle() {
 // =========================================================================
 // Master Refresh & Event Binding
 // =========================================================================
+let canvasDesigner = null;
+
 function refreshLiveOnly() {
   state.artifacts = generateAllArtifacts(state.blueprint);
   saveDraft();
@@ -1869,6 +1920,7 @@ function refreshAll() {
   renderBeautifyStage();
   renderRegexCards();
   renderAdvancedWorkshop();
+  if (canvasDesigner) canvasDesigner.onBlueprintChanged();
 }
 
 function switchMainTab(tabName) {
@@ -1881,6 +1933,7 @@ function switchMainTab(tabName) {
     sec.classList.toggle('active', sec.id === `tab-${tabName}`);
   });
   if (tabName === 'export') refreshSavedBlueprints();
+  if (tabName === 'canvas' && canvasDesigner) canvasDesigner.renderDesigner();
 }
 
 function escapeHtml(s) {
@@ -2296,5 +2349,18 @@ renderButtonShapePicker();
 bindGlobalEvents();
 renderSymptomForm();
 renderImportedCardBanner();
+canvasDesigner = createCanvasDesigner({
+  state,
+  compressImageToDataUrl,
+  apiFetch,
+  refreshAll,
+  refreshLiveOnly,
+  syncMetaInputsFromState,
+  syncThemeInputsFromState,
+  renderThemePresets,
+  renderButtonShapePicker,
+  showToast,
+});
+canvasDesigner.init();
 refreshAll();
 refreshLocalCardList();

@@ -22,8 +22,10 @@ const STATIC_ROUTES = new Map([
   ['/', [ASSETS_DIR, 'index.html', 'text/html; charset=utf-8']],
   ['/style.css', [ASSETS_DIR, 'style.css', 'text/css; charset=utf-8']],
   ['/app.js', [ASSETS_DIR, 'app.js', 'text/javascript; charset=utf-8']],
+  ['/canvas-designer.js', [ASSETS_DIR, 'canvas-designer.js', 'text/javascript; charset=utf-8']],
   ['/lib/mvu-generator.mjs', [LIB_DIR, 'mvu-generator.mjs', 'text/javascript; charset=utf-8']],
   ['/lib/mvu-doctor.mjs', [LIB_DIR, 'mvu-doctor.mjs', 'text/javascript; charset=utf-8']],
+  ['/lib/custom-panel.mjs', [LIB_DIR, 'custom-panel.mjs', 'text/javascript; charset=utf-8']],
 ]);
 
 class HttpError extends Error {

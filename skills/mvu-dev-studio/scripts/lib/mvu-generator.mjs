@@ -1,5 +1,10 @@
 // Pure ES module shared by both Node (studio.mjs / tests) and Browser (app.js).
 // Zero external dependencies.
+import {
+  buildCustomPanelRuntimeCss,
+  buildCustomPanelRuntimeJs,
+  normalizeCustomPanel,
+} from './custom-panel.mjs';
 
 export const SCHEMA_VERSION = 1;
 
@@ -370,6 +375,7 @@ export function normalizeBlueprint(input) {
     schemaVersion: SCHEMA_VERSION,
     meta,
     theme: normalizeTheme(base.theme),
+    customPanel: normalizeCustomPanel(base.customPanel),
     blocks,
     ejsRules,
     frontendWriteTargets,
@@ -947,6 +953,10 @@ export function generateStatusBarHtml(blueprint) {
     showLabelInside ? `<span class="mvu-btn-lbl">${safeBtnLabel}</span>` : '',
   ].join('');
 
+  const useCustomCanvas = Boolean(bp.customPanel?.enabled && bp.customPanel.pages.length > 0);
+  const customCanvasCss = useCustomCanvas ? buildCustomPanelRuntimeCss('.mvu-panel', th, cardBgRgba) : '';
+  const customCanvasJs = useCustomCanvas ? buildCustomPanelRuntimeJs(bp.customPanel) : '';
+
   const triggerBarHtml = showBtn
     ? `<div class="mvu-trigger-bar"><button type="button" id="mvu-toggle-btn" class="mvu-trigger-btn" title="${safeBtnLabel}">${btnInnerHtml}</button></div>`
     : '';
@@ -1037,7 +1047,7 @@ export function generateStatusBarHtml(blueprint) {
   .mvu-rec-item { background: rgba(128,128,128,0.08); border: 1px solid var(--line); border-radius: ${Math.max(4, th.radius - 4)}px; padding: 6px 8px; margin-top: 6px; }
   .mvu-rec-name { font-weight: 600; color: var(--text); margin-bottom: 4px; font-size: 12px; }
   .mvu-empty { color: var(--muted); font-size: 12px; font-style: italic; }
-  .mvu-err { color: #fca5a5; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35); border-radius: 8px; padding: 8px 10px; }
+  .mvu-err { color: #fca5a5; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35); border-radius: 8px; padding: 8px 10px; }${customCanvasCss}
 ${th.customCss ? `  /* 作者自定义美化 CSS */\n${th.customCss}\n` : ''}</style>
 </head>
 <body>
@@ -1092,6 +1102,14 @@ ${triggerBarHtml}
     if (text !== undefined) node.textContent = String(text);
     return node;
   }
+  function mk(d, tag, cls, txt) {
+    const node = d.createElement(tag);
+    if (cls) node.className = cls;
+    if (txt !== undefined) node.textContent = String(txt);
+    return node;
+  }
+  function unwrap(v) { return Array.isArray(v) && v.length === 2 && typeof v[1] === 'string' ? v[0] : v; }
+${customCanvasJs}
 
   function renderField(container, spec, value) {
     if (spec.kind === 'group') {
@@ -1169,6 +1187,12 @@ ${triggerBarHtml}
       return;
     }
     badge.textContent = 'MVU 动态同步';
+    if (typeof CUSTOM_PANEL === 'object' && CUSTOM_PANEL && CUSTOM_PANEL.enabled && CUSTOM_PANEL.pages.length > 0) {
+      root.className = 'mvu-cp-host';
+      const curMsgId = typeof window.getCurrentMessageId === 'function' ? window.getCurrentMessageId() : -1;
+      cpRenderInto(document, root, stat, curMsgId, render);
+      return;
+    }
     for (const topSpec of SPEC) {
       const card = el('div', 'mvu-group');
       card.appendChild(el('div', 'mvu-group-title', topSpec.name));
@@ -1236,6 +1260,11 @@ export function generateFloorStatusScript(blueprint) {
     ? `.${hostClass} .ms-box::before, #${floatRootId} .ms-box::before { content: ""; position: absolute; inset: -${th.bgBlur * 2}px; background-image: url(${safeCssUrlLiteral(th.bgImage)}); background-size: ${th.bgFit}; background-position: ${th.bgPosition}; background-repeat: no-repeat; filter: blur(${th.bgBlur}px); z-index: 0; pointer-events: none; }\n.${hostClass} .ms-box::after, #${floatRootId} .ms-box::after { content: ""; position: absolute; inset: 0; background: ${dimOverlayRgba}; z-index: 1; pointer-events: none; }\n`
     : '';
   const escapedCustomCss = (th.customCss || '').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+  const useCustomCanvas = Boolean(bp.customPanel?.enabled && bp.customPanel.pages.length > 0);
+  const customCanvasCss = useCustomCanvas
+    ? buildCustomPanelRuntimeCss(`.${hostClass}`, th, cardBgRgba) + '\n' + buildCustomPanelRuntimeCss(`#${floatRootId}`, th, cardBgRgba)
+    : '';
+  const customCanvasJs = useCustomCanvas ? buildCustomPanelRuntimeJs(bp.customPanel) : '';
 
   const floatingOverlayCss = `
 #${floatRootId} { position: fixed; inset: 0; pointer-events: none; z-index: 99980; font-family: ${fontFamily}; font-size: 12.5px; color: ${th.textColor}; }
@@ -1296,7 +1325,7 @@ ${bgCss}.${hostClass} .ms-inner, #${floatRootId} .ms-inner { position: relative;
 .${hostClass} .ms-bar-f, #${floatRootId} .ms-bar-f { height: 100%; border-radius: 999px; background: linear-gradient(90deg, ${th.accent}, ${th.accent2}); }
 .${hostClass} .ms-rec, #${floatRootId} .ms-rec { background: rgba(128,128,128,0.08); border: 1px solid ${th.borderColor}; border-radius: ${Math.max(4, th.radius - 4)}px; padding: 5px 7px; margin-top: 5px; }
 .${hostClass} .ms-rec-t, #${floatRootId} .ms-rec-t { font-weight: 600; color: ${th.textColor}; margin-bottom: 3px; font-size: 12px; }
-${floatingOverlayCss}${escapedCustomCss}\`;
+${floatingOverlayCss}${customCanvasCss}${escapedCustomCss}\`;
 
 function doc() { try { return window.parent.document; } catch { return document; } }
 function ensureStyle() {
@@ -1440,7 +1469,12 @@ function buildPanelBox(d, badgeText, onHeadClick) {
   return { panel, grid };
 }
 
-function fillGrid(d, grid, stat) {
+function fillGrid(d, grid, stat, msgId, onMutated) {
+  if (typeof CUSTOM_PANEL === 'object' && CUSTOM_PANEL && CUSTOM_PANEL.enabled && CUSTOM_PANEL.pages.length > 0) {
+    grid.style.display = 'block';
+    cpRenderInto(d, grid, stat, msgId, onMutated);
+    return;
+  }
   grid.textContent = '';
   for (const topSpec of SPEC) {
     const val = stat[topSpec.key];
@@ -1456,6 +1490,7 @@ function fillGrid(d, grid, stat) {
     grid.appendChild(card);
   }
 }
+${customCanvasJs}
 
 // ---- Mode A: Floating / Modal / Drawer ----
 function mountFloating() {
@@ -1525,7 +1560,7 @@ function refreshFloating() {
   root.hidden = !ready;
   if (!ready) return;
   const grid = root.querySelector('.ms-grid');
-  if (grid) fillGrid(d, grid, stat);
+  if (grid) fillGrid(d, grid, stat, -1, refreshFloating);
 }
 
 // ---- Mode B: Inline Floor Bottom (Miemie Classic) ----
@@ -1538,7 +1573,7 @@ function renderHost(host, id) {
   host.hidden = !ready;
   if (!ready) return;
   const grid = host.querySelector('.ms-grid');
-  if (grid) fillGrid(d, grid, stat);
+  if (grid) fillGrid(d, grid, stat, id, () => renderHost(host, id));
 }
 
 function mount(id) {

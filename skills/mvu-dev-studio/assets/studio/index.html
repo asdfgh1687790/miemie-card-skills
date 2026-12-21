@@ -77,20 +77,24 @@
       <span class="tab-step">第 1 步</span>
       <span class="tab-label">🧱 积木搭变量</span>
     </button>
-    <button class="nav-tab" data-tab="beautify" role="tab" aria-selected="false" type="button">
+    <button class="nav-tab" data-tab="canvas" role="tab" aria-selected="false" type="button">
       <span class="tab-step">第 2 步</span>
-      <span class="tab-label">🎨 自定义与图片美化</span>
+      <span class="tab-label">🎮 自由画布面板</span>
+    </button>
+    <button class="nav-tab" data-tab="beautify" role="tab" aria-selected="false" type="button">
+      <span class="tab-step">第 3 步</span>
+      <span class="tab-label">🎨 按钮与皮肤美化</span>
     </button>
     <button class="nav-tab" data-tab="advanced" role="tab" aria-selected="false" type="button">
-      <span class="tab-step">第 3 步</span>
+      <span class="tab-step">第 4 步</span>
       <span class="tab-label">⚙️ 正则与进阶积木</span>
     </button>
     <button class="nav-tab" data-tab="doctor" role="tab" aria-selected="false" type="button">
-      <span class="tab-step">第 4 步</span>
+      <span class="tab-step">第 5 步</span>
       <span class="tab-label">🩺 小白体检 & 急诊室</span>
     </button>
     <button class="nav-tab" data-tab="export" role="tab" aria-selected="false" type="button">
-      <span class="tab-step">第 5 步</span>
+      <span class="tab-step">第 6 步</span>
       <span class="tab-label">📦 导出 & 交给 ZCode</span>
     </button>
   </nav>
@@ -214,7 +218,82 @@
       </div>
     </section>
 
-    <!-- TAB 2: CUSTOM THEME & IMAGE BEAUTIFIER -->
+    <!-- TAB 2: FREEFORM GAME-UI CANVAS DESIGNER -->
+    <section id="tab-canvas" class="tab-panel">
+      <div class="cp-toolbar panel">
+        <div class="cp-toolbar-left">
+          <label class="check-pill cp-master-toggle">
+            <input id="cp-enable-toggle" type="checkbox" />
+            <span><strong>启用自由画布自定义面板</strong>（勾选后状态栏按下方画布渲染，不再用默认列表）</span>
+          </label>
+        </div>
+        <div class="cp-toolbar-right">
+          <label class="inline-field">
+            <span>游戏面板模板</span>
+            <select id="cp-template-select"></select>
+          </label>
+          <label class="check-pill">
+            <input id="cp-sync-template-vars" type="checkbox" checked />
+            <span>同步模板变量</span>
+          </label>
+          <button id="btn-cp-load-template" class="btn btn-primary btn-xs" type="button">⚡ 一键载入模板</button>
+          <button id="btn-cp-auto-from-blocks" class="btn btn-secondary btn-xs" type="button">✨ 从当前积木自动排版</button>
+          <button id="btn-cp-play-mode" class="btn btn-secondary btn-xs" type="button">🎮 试玩交互模式（点击测写回）</button>
+        </div>
+      </div>
+
+      <div class="cp-workspace">
+        <!-- Left: Widget Palette -->
+        <aside class="panel cp-palette-col">
+          <div class="panel-head">
+            <h2>组件库</h2>
+            <span class="hint">点击放入画布</span>
+          </div>
+          <div id="cp-widget-palette" class="cp-palette-list"></div>
+          <div class="divider"></div>
+          <div class="panel-head"><h2>画布比例</h2></div>
+          <div class="cp-xy-row">
+            <label class="field"><span>参考宽</span><input id="cp-canvas-w" type="number" min="420" max="960" step="20" value="680" /></label>
+            <label class="field"><span>参考高</span><input id="cp-canvas-h" type="number" min="280" max="760" step="10" value="430" /></label>
+          </div>
+          <div class="hint" style="margin-top:6px">
+            💡 组件坐标采用百分比，自动适配手机与电脑宽屏；拖动组件主体移动，拖动右下角蓝色圆点缩放大小。
+          </div>
+        </aside>
+
+        <!-- Center: Multi-Page Visual Stage -->
+        <section class="panel cp-stage-col">
+          <div class="cp-pages-bar">
+            <div id="cp-page-tabs" class="subtabs" style="margin-bottom:0"></div>
+            <div class="canvas-actions">
+              <button id="btn-cp-add-page" class="btn btn-secondary btn-xs" type="button">＋ 新建分页</button>
+              <button id="btn-cp-del-page" class="btn btn-danger btn-xs" type="button">删除本页</button>
+            </div>
+          </div>
+
+          <div class="cp-page-props">
+            <label class="inline-field compact"><span>图标</span><input id="cp-page-icon" type="text" style="width:42px;min-width:42px" /></label>
+            <label class="inline-field"><span>页面名</span><input id="cp-page-name" type="text" style="min-width:96px" /></label>
+            <input id="cp-page-bg-file" type="file" accept="image/*" class="hidden" />
+            <button id="btn-cp-page-bg-upload" class="btn btn-secondary btn-xs" type="button">🖼️ 本页背景图</button>
+            <button id="btn-cp-page-bg-clear" class="btn btn-xs" type="button">清背景</button>
+            <label class="inline-field compact"><span>压暗%</span><input id="cp-page-bg-dim" type="number" min="0" max="92" value="48" /></label>
+          </div>
+
+          <div id="cp-canvas-stage" class="cp-canvas-stage"></div>
+        </section>
+
+        <!-- Right: Selected Widget Inspector & MVU Interactive Binding -->
+        <aside class="panel cp-inspector-col">
+          <div class="panel-head">
+            <h2>组件属性 &amp; MVU 绑定</h2>
+          </div>
+          <div id="cp-widget-inspector"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 3: CUSTOM THEME & IMAGE BEAUTIFIER -->
     <section id="tab-beautify" class="tab-panel">
       <div class="beautify-grid">
         <section class="panel">

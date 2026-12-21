@@ -21,6 +21,10 @@ import {
   decodeCardBuffer,
   parseMiemieStatusFormat,
 } from './lib/card-codec.mjs';
+import {
+  CUSTOM_PANEL_TEMPLATES,
+  autoBuildCustomPanelFromBlueprint,
+} from './lib/custom-panel.mjs';
 import { createStudioServer } from './studio.mjs';
 
 test('generator outputs robust Zod, initvar, valid_paths, Chinese Analysis, 4+1 regex and advanced tricks', () => {
@@ -412,4 +416,37 @@ test('custom panel presentation modes and button position/shape/image generate a
   assert.match(inlineArt.statusBarHtml, /id="mvu-toggle-btn"/);
   assert.match(inlineArt.statusBarHtml, /https:\/\/example\.com\/crest\.png/);
   assert.match(inlineArt.statusBarHtml, /id="mvu-panel-shell" hidden/);
+});
+
+test('freeform custom panel designer (LoL rune/equip/skill suite & auto-layout) compiles into script & HTML with MVU writeback', () => {
+  const lol = CUSTOM_PANEL_TEMPLATES.lol_suite;
+  assert.equal(lol.panel.pages.length, 3);
+  assert.equal(lol.panel.pages[0].name, '符文页');
+  assert.equal(lol.panel.pages[1].name, '装备栏');
+  assert.equal(lol.panel.pages[2].name, '技能配置');
+
+  const bp = normalizeBlueprint({
+    meta: { projectName: '英雄联盟测试卡', statusMountMode: 'script_floor' },
+    theme: lol.recommendedTheme,
+    blocks: lol.recommendedBlocks,
+    customPanel: lol.panel,
+  });
+  const art = generateAllArtifacts(bp);
+
+  // Both floor script and iframe HTML must embed CUSTOM_PANEL runtime & Mvu.replaceMvuData writeback
+  assert.match(art.floorStatusScriptJs, /const CUSTOM_PANEL =/);
+  assert.match(art.floorStatusScriptJs, /符文页\.基石符文/);
+  assert.match(art.floorStatusScriptJs, /技能配置\.Q等级/);
+  assert.match(art.floorStatusScriptJs, /英雄状态\.可用技能点/);
+  assert.match(art.floorStatusScriptJs, /p\.Mvu\.replaceMvuData/);
+  assert.match(art.floorStatusScriptJs, /cpRenderInto/);
+
+  assert.match(art.statusBarHtml, /const CUSTOM_PANEL =/);
+  assert.match(art.statusBarHtml, /cpExecuteWrite/);
+
+  // Auto-layout from arbitrary RPG/Miemie blocks builds multi-page custom canvas
+  const autoCp = autoBuildCustomPanelFromBlueprint(PRESET_BLUEPRINTS.rpg.blueprint);
+  assert.equal(autoCp.enabled, true);
+  assert.ok(autoCp.pages.length >= 2);
+  assert.ok(autoCp.pages[0].widgets.length >= 2);
 });
